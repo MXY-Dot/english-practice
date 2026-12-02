@@ -13,11 +13,25 @@
 const SUPABASE_ESM = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 const SUMMARY_COLS = 'id,student_id,test,status,auto_score,max_score,grade,submitted_at,graded_at,updated_at';
 
+// Ready-made accounts for trying the site: open the address with "?test"
+// (for example https://…/english-practice/?test). They live only in this browser.
+export const TEST_ACCOUNTS = [
+  { name: 'Тест Учитель', role: 'teacher', gender: 'm', password: 'test1234' },
+  { name: 'Тест Ученик', role: 'student', gender: 'm', password: 'test1234' },
+  { name: 'Тест Ученица', role: 'student', gender: 'f', password: 'test1234' },
+];
+
+export const isTestMode = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('test');
+
 export async function createStore(cfg) {
   // "?demo" in the address forces the local demo mode (used by tools/e2e.mjs so tests never touch real data).
-  const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
-  if (!demo && cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) return supabaseStore(cfg);
-  return localStore();
+  // "?test" does the same and adds the TEST_ACCOUNTS (the students already belong to the test teacher).
+  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+  const local = params.has('demo') || params.has('test');
+  if (!local && cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) return supabaseStore(cfg);
+  const store = localStore();
+  if (params.has('test')) await store.seedTestAccounts(TEST_ACCOUNTS);
+  return store;
 }
 
 // ---------- Supabase ----------
@@ -42,6 +56,8 @@ async function supabaseStore(cfg) {
 
   return {
     mode: 'supabase',
+    // Test accounts exist only in the local mode (?test).
+    async seedTestAccounts() {},
     currentUser,
     async signIn(email, password) {
       check(await sb.auth.signInWithPassword({ email, password }));
@@ -181,6 +197,19 @@ function localStore() {
     },
     async signOut() {
       localStorage.removeItem(K.session);
+    },
+    // Test mode: creates missing test accounts; test students get the test teacher.
+    async seedTestAccounts(list) {
+      const all = users();
+      for (const a of list) {
+        if (all.some((x) => x.name === a.name && x.role === a.role)) continue;
+        all.push({ id: uid(), name: a.name, role: a.role, gender: a.gender, pass: await hash(a.password), teacher_id: null });
+      }
+      const teacher = all.find((x) => x.role === 'teacher' && list.some((a) => a.role === 'teacher' && a.name === x.name));
+      for (const x of all) {
+        if (x.role === 'student' && !x.teacher_id && list.some((a) => a.name === x.name)) x.teacher_id = teacher?.id ?? null;
+      }
+      write(K.users, all);
     },
     async getSubmission(studentId, test) {
       const s = Object.values(subs()).find((x) => x.student_id === studentId && x.test === test);

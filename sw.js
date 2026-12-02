@@ -6,7 +6,7 @@
 // - Supabase API calls are never cached.
 // PRECACHE must list every file the app imports (tools/validate.mjs checks this).
 // Change VERSION when PRECACHE changes, so old caches are cleaned up.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const APP_CACHE = 'efp-app-' + VERSION;
 const MEDIA_CACHE = 'efp-media'; // shared with js/pwa.js ("Скачать аудио")
 const CDN_CACHE = 'efp-cdn';
@@ -26,8 +26,11 @@ const PRECACHE = [
   'js/audiokey.js',
   'js/banks.js',
   'js/config.js',
+  'js/consent.js',
   'js/content.js',
+  'js/fireworks.js',
   'js/grading.js',
+  'js/icons.js',
   'js/legal.js',
   'js/main.js',
   'js/pwa.js',
@@ -38,6 +41,7 @@ const PRECACHE = [
   'js/theme.js',
   'js/ui.js',
   'js/words.js',
+  'data/books.js',
   'data/helpers.js',
   'data/bank/grammar.js',
   'data/bank/vocab.js',

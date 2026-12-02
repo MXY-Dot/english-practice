@@ -111,7 +111,15 @@
       .pl-level { transform: translateY(60px); } .pl-level .pl-txt-light { transform: translateY(-60px); }
     }
   </style>
+  <!-- Load the main modules in parallel instead of one after another. -->
   <link rel="modulepreload" href="js/main.js">
+  <link rel="modulepreload" href="js/ui.js">
+  <link rel="modulepreload" href="js/store.js">
+  <link rel="modulepreload" href="js/content.js">
+  <link rel="modulepreload" href="js/tasks.js">
+  <link rel="modulepreload" href="js/theme.js">
+  <link rel="modulepreload" href="js/audio.js">
+  <link rel="modulepreload" href="data/units/index.js">
 </head>
 <body>
   <div id="preloader" role="status" aria-label="Загрузка">

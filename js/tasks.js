@@ -3,7 +3,8 @@
 //  'review' – teacher checks: sees answer, key, can override points and comment
 //  'result' – student sees the checked work (read-only)
 import { h, rich, seededShuffle } from './ui.js';
-import { speak, stopSpeaking, ttsSupported, startRecording, recordingSupported, playWord, isSingleWord, lookupWord } from './audio.js';
+import { icon } from './icons.js';
+import { speak, pauseSpeaking, resumeSpeaking, seekSpeaking, ttsSupported, startRecording, recordingSupported, playWord, isSingleWord, lookupWord } from './audio.js';
 import { gradeItem, keyText, MANUAL_TYPES, gapCount } from './grading.js';
 import { SECTIONS } from './content.js';
 import { SOUNDS, SOUND_RE } from './sounds.js';
@@ -103,30 +104,58 @@ function soundChip(sym, examples) {
   return h('button', {
     type: 'button', class: 'sound-chip', title: 'Послушать звук: ' + examples.join(', '),
     onclick: (e) => { e.stopPropagation(); playWord(examples[n++ % examples.length]); },
-  }, h('span', { class: 'ico' }, '🔊'), `/${sym}/`, h('small', null, 'as in ', examples[0]));
+  }, h('span', { class: 'ico' }, icon('volume-2')), `/${sym}/`, h('small', null, 'as in ', examples[0]));
 }
 
 // ---------- shared pieces ----------
 
-function audioBar(say, showTranscript) {
-  const bar = h('div', { class: 'audio-bar' });
+// Player for listening tasks and model sentences: Listen ↔ Pause / Continue, Slowly,
+// Start again and a progress bar (tap to jump). A student can pause a long sentence,
+// think about what to say, and go on from the same place.
+function audioBar(say, showTranscript, { compact = false } = {}) {
+  const bar = h('div', { class: 'audio-bar' + (compact ? ' compact' : '') });
   if (!ttsSupported) {
     bar.append(h('span', { class: 'muted' }, 'Браузер не поддерживает озвучку. Откройте сайт в Chrome или Edge.'));
     return bar;
   }
-  const play = (slow) => (e) => {
-    const btn = e.currentTarget;
-    btn.classList.add('playing');
-    const onEnd = () => btn.classList.remove('playing');
-    if (typeof say === 'string' && isSingleWord(say)) playWord(say, { slow, onEnd });
-    else speak(say, { slow, onEnd });
-    setTimeout(onEnd, 30000);
-  };
-  bar.append(
-    h('button', { type: 'button', class: 'btn-audio', onclick: play(false) }, '▶ Listen'),
-    h('button', { type: 'button', class: 'btn-audio slow', onclick: play(true) }, '🐢 Slowly'),
-    h('button', { type: 'button', class: 'btn-audio stop', onclick: stopSpeaking, title: 'Stop' }, '■'),
-  );
+  let state = 'idle';
+  let slowNow = false;
+  const fill = h('i');
+  const track = h('div', { class: 'ab-track', title: 'Перейти к месту', onclick: (e) => {
+    if (state === 'idle') return;
+    const r = track.getBoundingClientRect();
+    seekSpeaking((e.clientX - r.left) / r.width);
+  } }, fill);
+  const mainIco = h('span', { class: 'ab-ico' });
+  const mainTxt = h('span');
+  const main = h('button', { type: 'button', class: 'btn-audio main', onclick: () => {
+    if (state === 'playing' || state === 'loading') pauseSpeaking();
+    else if (state === 'paused') resumeSpeaking();
+    else start(false);
+  } }, mainIco, mainTxt);
+  const slow = h('button', { type: 'button', class: 'btn-audio slow', title: 'Медленно', onclick: () => start(true) }, icon('snail'), h('span', { class: 'ab-lbl' }, 'Медленно'));
+  const again = h('button', { type: 'button', class: 'btn-audio again', title: 'Сначала', 'aria-label': 'Сначала', onclick: () => start(slowNow) }, icon('rotate-ccw'));
+
+  function draw(p = 0) {
+    bar.dataset.state = state;
+    const labels = { idle: ['play', 'Слушать'], loading: ['pause', 'Пауза'], playing: ['pause', 'Пауза'], paused: ['play', 'Дальше'] };
+    const [ico, txt] = labels[state];
+    mainIco.replaceChildren(icon(ico));
+    mainTxt.textContent = txt;
+    main.classList.toggle('playing', state === 'playing' || state === 'loading');
+    main.classList.toggle('paused', state === 'paused');
+    slow.classList.toggle('active', state !== 'idle' && slowNow);
+    again.disabled = state === 'idle';
+    fill.style.width = (state === 'idle' ? 0 : Math.round(p * 1000) / 10) + '%';
+  }
+  function start(isSlow) {
+    slowNow = isSlow;
+    const opts = { slow: isSlow, onState: (st, p) => { state = st; draw(p); } };
+    if (typeof say === 'string' && isSingleWord(say)) playWord(say, opts);
+    else speak(say, opts);
+  }
+  draw();
+  bar.append(main, slow, again, track);
   if (showTranscript) {
     const lines = typeof say === 'string' ? [[null, say]] : say;
     bar.append(h('details', { class: 'transcript' }, h('summary', null, 'Текст аудио'),
@@ -138,10 +167,10 @@ function audioBar(say, showTranscript) {
 // Single words use real recordings (dictionary API); phrases use TTS.
 function sayBtn(text) {
   if (!ttsSupported && !isSingleWord(text)) return null;
-  return h('button', { type: 'button', class: 'say', title: 'Listen', onclick: (e) => {
+  return h('button', { type: 'button', class: 'say', title: 'Послушать', 'aria-label': 'Послушать', onclick: (e) => {
     e.stopPropagation();
     isSingleWord(text) ? playWord(text) : speak(text);
-  } }, '🔊');
+  } }, icon('volume-2'));
 }
 
 const hasNote = (rev) => !!(rev && (rev.comment || rev.correction || rev.voice));
@@ -517,7 +546,8 @@ const RENDER = {
 
   speak(item, ans, set, editable) {
     const wrap = h('div', { class: 'speak' });
-    if (item.model) wrap.append(h('p', { class: 'model' }, h('span', null, rich(item.model)), sayBtn(item.model)));
+    // The model gets the full player: a long sentence can be paused while the student thinks.
+    if (item.model) wrap.append(h('p', { class: 'model' }, h('span', null, rich(item.model))), audioBar(item.model, false, { compact: true }));
     const transcript = h('p', { class: 'small muted transcript-line' });
     const showTranscript = (a) => { transcript.textContent = a?.transcript ? `Распознано: «${a.transcript}»` : ''; };
     if (editable) {

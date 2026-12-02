@@ -2,8 +2,10 @@
 // Order of preference:
 //  1. pre-generated natural voices in audio/*.mp3 (tools/voices.mjs, listed in audio/manifest.json)
 //  2. browser speech synthesis (fallback)
-// Single words first try real human recordings from a dictionary API.
+// Single words first try our own clip, then a real recording from a dictionary API.
+// Only one thing plays at a time; it can be paused and resumed (see "session" below).
 import { audioKey } from './audiokey.js';
+import { consentAllows } from './consent.js';
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 
@@ -18,13 +20,6 @@ export function clipUrl(say) {
   return clipSet.has(key) ? `audio/${key}.mp3` : null;
 }
 
-async function playFile(url, { slow, onEnd }) {
-  currentClip = new Audio(url);
-  currentClip.playbackRate = slow ? 0.75 : 1;
-  currentClip.preservesPitch = true;
-  if (onEnd) currentClip.onended = onEnd;
-  await currentClip.play();
-}
 let voicesCache = [];
 
 function englishVoices() {
@@ -39,39 +34,132 @@ if (synth) synth.addEventListener?.('voiceschanged', () => (voicesCache = synth.
 // Audio buttons are shown when either generated files or TTS can play.
 export const ttsSupported = !!synth || typeof Audio !== 'undefined';
 
-// `say` is a string, or a dialogue: [["Anna", "Hi!"], ["Tom", "Hello."]].
-export async function speak(say, { slow = false, onEnd } = {}) {
+// ---------- one playback at a time, with pause / resume ----------
+// A "session" is the current playback: a clip (<audio>) or speech-synthesis lines.
+// onState(state, progress) reports 'loading' | 'playing' | 'paused' | 'idle' and 0…1.
+// Speech synthesis is paused by stopping it and remembering the current sentence
+// (synth.pause() is unreliable on Android), so "resume" repeats that sentence.
+let session = null;
+
+function begin({ onState, onEnd }) {
   stopSpeaking();
-  await manifestReady;
-  const url = clipUrl(say);
-  if (url) {
-    try { await playFile(url, { slow, onEnd }); return; } catch { /* fall back to TTS */ }
-  }
-  ttsSpeak(say, { slow, onEnd });
+  session = { onState, onEnd, paused: false, clip: null, tts: null };
+  emit(session, 'loading');
+  return session;
+}
+function progressOf(s) {
+  if (s.clip) return s.clip.duration ? s.clip.currentTime / s.clip.duration : 0;
+  if (s.tts) return s.tts.idx / s.tts.lines.length;
+  return 0;
+}
+function emit(s, state, p = progressOf(s)) {
+  if (session === s) s.onState?.(state, p);
+}
+function finish(s) {
+  if (session !== s) return;
+  session = null;
+  s.onState?.('idle', 0);
+  s.onEnd?.();
 }
 
-function ttsSpeak(say, { slow = false, onEnd } = {}) {
-  if (!synth) return;
-  synth.cancel();
+async function playClip(s, url, slow) {
+  const a = new Audio(url);
+  a.playbackRate = slow ? 0.75 : 1;
+  a.preservesPitch = true;
+  s.clip = a;
+  a.onended = () => finish(s);
+  a.ontimeupdate = () => emit(s, s.paused ? 'paused' : 'playing');
+  try {
+    await a.play();
+    emit(s, 'playing');
+    return true;
+  } catch {
+    if (s.clip === a) s.clip = null;
+    return false;
+  }
+}
+
+// Long text is split into sentences so a pause can resume from the current one.
+function ttsLines(say) {
   const lines = typeof say === 'string' ? [[null, say]] : say;
+  return lines.flatMap(([spk, t]) => String(t).split(/(?<=[.!?…])\s+(?=\S)/).filter(Boolean).map((x) => [spk, x]));
+}
+
+function ttsStart(s, say, slow) {
+  if (!synth) return finish(s);
+  const lines = ttsLines(say);
+  s.tts = { lines, idx: 0, slow, gen: 0, speakers: [...new Set(lines.map(([spk]) => spk))] };
+  ttsFrom(s, 0);
+}
+
+function ttsFrom(s, from) {
+  synth.cancel();
+  const t = s.tts;
+  const gen = ++t.gen;
+  const live = () => session === s && t.gen === gen && !s.paused;
   const voices = englishVoices();
-  const speakers = [...new Set(lines.map(([s]) => s))];
-  lines.forEach(([spk, text], i) => {
+  t.idx = from;
+  t.lines.slice(from).forEach(([spk, text], k) => {
+    const i = from + k;
     const u = new SpeechSynthesisUtterance(text);
-    const idx = speakers.indexOf(spk);
+    const idx = t.speakers.indexOf(spk);
     u.lang = 'en-GB';
     if (voices.length) u.voice = voices[idx % voices.length];
     // With a single voice, vary the pitch so speakers sound different.
     if (voices.length < 2 && idx > 0) u.pitch = idx % 2 ? 1.35 : 0.75;
-    u.rate = slow ? 0.65 : 0.92;
-    if (i === lines.length - 1 && onEnd) u.onend = onEnd;
+    u.rate = t.slow ? 0.65 : 0.92;
+    u.onstart = () => { if (live()) { t.idx = i; emit(s, 'playing'); } };
+    if (i === t.lines.length - 1) u.onend = () => { if (live()) finish(s); };
     synth.speak(u);
   });
+  emit(s, 'playing');
+}
+
+// `say` is a string, or a dialogue: [["Anna", "Hi!"], ["Tom", "Hello."]].
+export async function speak(say, { slow = false, onEnd, onState } = {}) {
+  const s = begin({ onState, onEnd });
+  await manifestReady;
+  if (session !== s) return;
+  const url = clipUrl(say);
+  if (url && await playClip(s, url, slow)) return;
+  if (session === s) ttsStart(s, say, slow);
+}
+
+export function pauseSpeaking() {
+  const s = session;
+  if (!s || s.paused) return;
+  s.paused = true;
+  if (s.clip) s.clip.pause();
+  else if (s.tts) { s.tts.gen++; synth.cancel(); }
+  emit(s, 'paused');
+}
+
+export function resumeSpeaking() {
+  const s = session;
+  if (!s || !s.paused) return;
+  s.paused = false;
+  if (s.clip) s.clip.play().then(() => emit(s, 'playing'), () => finish(s));
+  else if (s.tts) ttsFrom(s, s.tts.idx);
+}
+
+// Jumps inside a clip (0…1). Speech synthesis cannot seek: it goes to the nearest sentence.
+export function seekSpeaking(frac) {
+  const s = session;
+  if (!s) return;
+  const f = Math.max(0, Math.min(1, frac));
+  if (s.clip?.duration) { s.clip.currentTime = f * s.clip.duration; emit(s, s.paused ? 'paused' : 'playing'); }
+  else if (s.tts) {
+    s.tts.idx = Math.min(s.tts.lines.length - 1, Math.floor(f * s.tts.lines.length));
+    if (s.paused) emit(s, 'paused'); else ttsFrom(s, s.tts.idx);
+  }
 }
 
 export function stopSpeaking() {
+  const s = session;
+  session = null;
   synth?.cancel();
-  currentClip?.pause();
+  if (s?.clip) { s.clip.onended = null; s.clip.ontimeupdate = null; s.clip.pause(); }
+  s?.onState?.('idle', 0);
 }
 
 // ---------- recorded human pronunciation for single words ----------
@@ -79,10 +167,11 @@ export function stopSpeaking() {
 // real speakers. UK recordings are preferred; falls back to TTS if none.
 const DICT_API = 'https://api.dictionaryapi.dev/api/v2/entries/en/';
 const wordCache = new Map(); // word -> Promise<{ audio, ipa } | null>
-let currentClip = null;
 
 export function lookupWord(word) {
   const w = String(word).toLowerCase().trim();
+  // An outside service: only after "Принять все" in the cookie window.
+  if (!consentAllows('dictionary')) return Promise.resolve(null);
   if (!wordCache.has(w)) {
     wordCache.set(w, fetch(DICT_API + encodeURIComponent(w))
       .then((r) => (r.ok ? r.json() : null))
@@ -101,20 +190,19 @@ export function lookupWord(word) {
 
 export const isSingleWord = (t) => /^[a-z][a-z'-]*$/i.test(String(t).trim());
 
-// Single words: our own clip first (one clear American voice for every word);
-// dictionary recordings (mixed accents and quality) only when no clip exists; then TTS.
-export async function playWord(word, { slow = false, onEnd } = {}) {
-  stopSpeaking();
+// Single words: our own clip first (one clear voice for every word); dictionary
+// recordings (mixed accents and quality) only when no clip exists and the user
+// accepted outside services in the cookie window; then TTS.
+export async function playWord(word, { slow = false, onEnd, onState } = {}) {
+  const s = begin({ onState, onEnd });
   await manifestReady;
+  if (session !== s) return;
   const own = clipUrl(String(word).trim().toLowerCase()) || clipUrl(String(word).trim());
-  if (own) {
-    try { await playFile(own, { slow, onEnd }); return; } catch { /* fall through */ }
-  }
-  const info = isSingleWord(word) ? await lookupWord(word) : null;
-  if (info?.audio) {
-    try { await playFile(info.audio, { slow, onEnd }); return; } catch { /* fall through */ }
-  }
-  speak(word, { slow, onEnd });
+  if (own && await playClip(s, own, slow)) return;
+  const info = isSingleWord(word) && consentAllows('dictionary') ? await lookupWord(word) : null;
+  if (session !== s) return;
+  if (info?.audio && await playClip(s, info.audio, slow)) return;
+  if (session === s) ttsStart(s, word, slow);
 }
 
 export const recordingSupported = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';

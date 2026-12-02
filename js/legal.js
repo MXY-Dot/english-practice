@@ -1,5 +1,6 @@
 // Site footer and the privacy policy page (#/privacy, open without logging in).
 import { h } from './ui.js';
+import { showConsent } from './consent.js';
 
 const DEV = { name: '@niceboyiam', url: 'https://t.me/niceboyiam' };
 const UPDATED = '2 декабря 2026';
@@ -13,6 +14,8 @@ export function siteFooter() {
       h('span', null, '© ', year, ' Elementary Practice'),
       h('span', { class: 'sf-dot' }, '·'),
       h('a', { href: '#/privacy' }, 'Политика конфиденциальности'),
+      h('span', { class: 'sf-dot' }, '·'),
+      h('button', { type: 'button', class: 'link-btn', onclick: () => showConsent(true) }, 'Настройки cookie'),
       h('span', { class: 'sf-dot' }, '·'),
       h('span', null, 'Разработано ', ext(DEV.url, DEV.name))),
     h('p', { class: 'sf-note' },
@@ -53,7 +56,7 @@ export function privacyView(shell, { loggedIn }) {
 
       sec('4. Где хранятся данные',
         h('p', null, 'Аккаунты и работы хранятся в облачной базе ', ext('https://supabase.com/privacy', 'Supabase'), '. В демо-режиме (без базы) всё хранится только в вашем браузере.'),
-        h('p', null, 'Сайт загружает шрифт с Google Fonts, библиотеку с jsDelivr и произношение отдельных слов с dictionaryapi.dev. Эти сервисы, как любой сайт, видят ваш IP-адрес при загрузке файлов, но не получают ваших ответов и личных данных.')),
+        h('p', null, 'Сайт загружает шрифт с Google Fonts, библиотеку с jsDelivr и — только если в окне cookie выбрано «Принять все» — произношение отдельных слов с dictionaryapi.dev. Выбор можно изменить по ссылке «Настройки cookie» внизу страницы. Эти сервисы, как любой сайт, видят ваш IP-адрес при загрузке файлов, но не получают ваших ответов и личных данных.')),
 
       sec('5. Дети',
         h('p', null, 'Сайтом пользуются школьники. Если вы несовершеннолетний, пользуйтесь сайтом с согласия родителей (законных представителей) или по заданию учителя. Родители могут попросить показать или удалить данные ребёнка.')),

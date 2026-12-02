@@ -138,6 +138,15 @@ try {
 
   console.log('Student');
   await login('Test Student', 'student');
+  check(await evaluate(`return $$('.book-card[href]').length`) >= 1, 'student home shows the books');
+  check(await evaluate(`return $$('.topbar .nav-link svg.ic').length`) === 4, 'student nav uses icons');
+  check(await waitFor(`document.querySelector('#consent')`, 2000), 'cookie window shown');
+  await evaluate(`$$('#consent .btn').find(b => b.textContent === 'Принять все').click();`);
+  await sleep(400);
+  check(await evaluate(`return !$('#consent') && JSON.parse(localStorage.getItem('efp_consent')).dictionary === true`), 'cookie choice saved');
+  await shot('02b-books');
+  await evaluate(`$('.book-card[href]').click();`);
+  await sleep(500);
   check(await evaluate(`return $$('.unit-card').length`) === 12, 'student sees 12 units');
   check(await evaluate(`return $$('.test-row').length`) === 36, 'student sees 36 tests');
   await shot('02-student-home');
@@ -164,6 +173,22 @@ try {
 
   await go('#/test/1A');
   await evaluate(HELPERS);
+  // Audio player: Listen → Pause → Continue, and "Start again" becomes active.
+  {
+    const bar = `[...document.querySelectorAll('.lesson-body .audio-bar')].find(b => b.offsetParent)`;
+    if (await evaluate(`return !!(${bar})`)) {
+      await evaluate(`(${bar}).querySelector('.btn-audio.main').click();`);
+      await sleep(700);
+      const st1 = await evaluate(`return (${bar}).dataset.state`);
+      await evaluate(`(${bar}).querySelector('.btn-audio.main').click();`);
+      await sleep(200);
+      const st2 = await evaluate(`return [(${bar}).dataset.state, (${bar}).querySelector('.btn-audio.main').textContent, (${bar}).querySelector('.again').disabled]`);
+      check(['playing', 'loading', 'idle'].includes(st1) && (st1 === 'idle' || (st2[0] === 'paused' && st2[1] === 'Дальше' && !st2[2])), `audio can be paused (${st1} → ${st2[0]})`);
+      await evaluate(`(${bar}).querySelector('.btn-audio.main').click();`);
+      await sleep(150);
+      await evaluate(`(${bar}).querySelector('.btn-audio.main').click();`);
+    }
+  }
   // Click a choice option with a ___ in the question: it must be highlighted at once and fill the blank.
   const choiceId = await evaluate(`return ($$('.item[data-type=choice]').find(i => i.querySelector('.blank')) || $('.item[data-type=choice]')).id`);
   const hadBlank = await evaluate(`return !!$('#${choiceId} .blank')`);
@@ -276,6 +301,15 @@ try {
 
   console.log('Teacher');
   await login('Teacher', 'teacher', 'teach123');
+  check(await evaluate(`return $$('.topbar .nav-link').map(a => a.textContent).join(',')`) === 'Книги,Кабинет', 'teacher nav: Книги and Кабинет only');
+  check(await evaluate(`return $$('.book-card[href]').length >= 1 && $('.book-card.soon').textContent.trim() === 'СкороСкоро'`), 'teacher sees the books; next book says "Скоро"');
+  await evaluate(`$('.book-card[href]').click();`);
+  await sleep(500);
+  check(await evaluate(`return $$('.unit-card').length === 12 && !$('.bank-tiles') && !$('.hero-stats') && $('.test-row').getAttribute('href').startsWith('#/preview/')`), 'teacher book page: only the topics, lessons open with answers');
+  await shot('05b-teacher-book');
+  await go('#/words');
+  check(await evaluate(`return !$('.fc-card') && !$('.bank-tiles')`), 'teacher cannot open Words');
+  await go('#/cabinet');
   check(await evaluate(`return $$('.queue-row').length`) === 0, 'teacher sees no work before adding the student');
   check(await evaluate(`return $$('.add-students .pick-row').length`) === 1, 'unassigned student is offered');
   await shot('05a-teacher-add-student');
@@ -289,9 +323,11 @@ try {
   // A second teacher must not see this student or their work.
   await logout();
   await login('Other Teacher', 'teacher', 'other123');
+  await go('#/cabinet');
   check(await evaluate(`return $$('.queue-row').length === 0 && $$('.add-students .pick-row').length === 0`), 'other teacher cannot see the student');
   await logout();
   await login('Teacher', 'teacher', 'teach123');
+  await go('#/cabinet');
   await evaluate(`$('.queue-row').click();`);
   await sleep(700);
   await evaluate(HELPERS);
@@ -328,6 +364,7 @@ try {
   console.log('Student sees result');
   await logout();
   await login('Test Student', 'student');
+  await go('#/book/ef4-elementary');
   check(await evaluate(`return $('.test-row .grade-pill')?.textContent`) === '4', 'grade visible on the test row');
   check(await evaluate(`return $('.teacher-line')?.textContent.includes('Teacher')`), 'student sees their teacher');
   await go('#/test/1A');

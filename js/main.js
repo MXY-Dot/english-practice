@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { createStore } from './store.js';
+import { createStore, TEST_ACCOUNTS, isTestMode } from './store.js';
 import { UNITS } from '../data/units/index.js';
 import { buildTest, allTests, PAGE_SIZE, TEST_SIZE } from './content.js';
 import { h, clear, toast, fmtDate, debounce } from './ui.js';
@@ -8,12 +8,20 @@ import { scoreUnit, suggestGrade, isAnswered } from './grading.js';
 import { stopSpeaking } from './audio.js';
 import { startThemeClock, themeButton } from './theme.js';
 import { roleWord, pastEnd, setTeacherGender, teacherWord, teacherPast } from './words.js';
-import { bankTiles, wordsHome, flashcards, grammarList, grammarLesson, soundsView, openGrammarSheet, hasGrammar, dueCount } from './banks.js';
+import { icon } from './icons.js';
+import { BOOKS, bookById, bookOfLesson } from '../data/books.js';
+import { showConsent } from './consent.js';
 import { installButton, registerServiceWorker, appReady } from './pwa.js';
 import { siteFooter, privacyView, consentNote } from './legal.js';
 
 startThemeClock();
 registerServiceWorker();
+
+// Words / Grammar / Sounds (with their ~55 KB of data) load only when needed:
+// in idle time after the first page is drawn, or when a student opens them.
+let banksMod = null;
+const loadBanks = () => (banksMod ||= import('./banks.js'));
+const whenIdle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1200));
 
 const app = document.getElementById('app');
 const TESTS = allTests(UNITS);
@@ -69,6 +77,8 @@ async function boot() {
   window.addEventListener('hashchange', route);
   await route();
   appReady();
+  showConsent();
+  if (user?.role === 'student') whenIdle(loadBanks);
 }
 
 const go = (path) => (location.hash = '#' + path);
@@ -83,36 +93,81 @@ async function route() {
   if (!user) return parts[0] === 'login' ? loginView() : go('/login');
   if (parts[0] === 'login') return go('/');
   try {
-    // Reference pages, the same for students and teachers.
-    if (parts[0] === 'words') return parts[1] ? flashcards(shell, user, parts[1]) : wordsHome(shell, user);
-    if (parts[0] === 'grammar') return parts[1] ? grammarLesson(shell, parts[1]) : grammarList(shell);
-    if (parts[0] === 'sounds') return soundsView(shell);
     if (user.role === 'teacher') {
+      // A teacher: books → a book's topics (lessons with answers), and the cabinet
+      // (students, work to check, journal). No words, grammar or sounds pages.
       setTeacherGender(user.gender);
       if (parts[0] === 'review' && parts[1]) return await reviewView(parts[1]);
       if (parts[0] === 'student' && parts[1]) return await studentProgressView(parts[1]);
       if (parts[0] === 'preview' && parts[1]) return await previewView(parts[1]);
-      return await teacherHome();
+      if (parts[0] === 'cabinet') return await teacherHome();
+      if (parts[0] === 'book' && parts[1]) return await bookView(parts[1]);
+      return await libraryView();
+    }
+    // Reference pages: for students only.
+    if (['words', 'grammar', 'sounds'].includes(parts[0])) {
+      const b = await loadBanks();
+      if (parts[0] === 'words') return parts[1] ? b.flashcards(shell, user, parts[1]) : b.wordsHome(shell, user);
+      if (parts[0] === 'grammar') return parts[1] ? b.grammarLesson(shell, parts[1]) : b.grammarList(shell);
+      return b.soundsView(shell);
     }
     if (parts[0] === 'test' && parts[1]) return await testView(parts[1]);
-    return await studentHome();
+    if (parts[0] === 'book' && parts[1]) return await bookView(parts[1]);
+    return await libraryView();
   } catch (e) {
     console.error(e);
     shell(h('div', { class: 'card error' }, h('h2', null, 'Ошибка'), h('p', null, e.message)));
   }
 }
 
-// Main sections in the top bar (icons only on a phone).
+// Student sections in the top bar (a bottom tab bar on a phone). Teachers have none:
+// they only check work from their own page.
+const NAV = {
+  student: [
+    ['', 'library', 'Книги'],
+    ['words', 'layers', 'Слова'],
+    ['grammar', 'book-open', 'Грамматика'],
+    ['sounds', 'audio-lines', 'Звуки'],
+  ],
+  teacher: [
+    ['', 'library', 'Книги'],
+    ['cabinet', 'graduation-cap', 'Кабинет'],
+  ],
+};
+// Pages that belong to a nav item other than "Книги".
+const NAV_OF = { words: 'words', grammar: 'grammar', sounds: 'sounds', cabinet: 'cabinet', review: 'cabinet', student: 'cabinet' };
 function topNav(cls = 'topnav') {
-  const here = (location.hash.slice(2) || '').split('/')[0];
-  const due = user ? dueCount(user) : 0;
-  const link = (path, icon, label, badge) => h('a', { class: 'nav-link' + (here === path || (!path && !['words', 'grammar', 'sounds'].includes(here)) ? ' active' : ''), href: '#/' + path, title: label },
-    h('span', { class: 'nav-ico' }, icon), h('span', { class: 'nav-label' }, label), badge ? h('span', { class: 'nav-badge' }, badge > 99 ? '99+' : badge) : null);
-  return h('nav', { class: cls, 'aria-label': 'Разделы' },
-    link('', '🏠', user?.role === 'teacher' ? 'Кабинет' : 'Уроки'),
-    link('words', '🃏', 'Слова', due),
-    link('grammar', '📘', 'Грамматика'),
-    link('sounds', '🔊', 'Звуки'));
+  const here = NAV_OF[(location.hash.slice(2) || '').split('/')[0]] || '';
+  const items = NAV[user.role] || NAV.student;
+  const nav = h('nav', { class: cls + ' n' + items.length, 'aria-label': 'Разделы' }, items.map(([path, ico, label]) =>
+    h('a', { class: 'nav-link' + (here === path ? ' active' : ''), href: '#/' + path, title: label, 'data-nav': path },
+      h('span', { class: 'nav-ico' }, icon(ico)), h('span', { class: 'nav-label' }, label))));
+  const badge = (key, n) => n && nav.querySelector(`[data-nav="${key}"]`)?.append(h('span', { class: 'nav-badge' }, n > 99 ? '99+' : n));
+  if (user.role === 'teacher') {
+    // Work waiting to be checked.
+    store.listSubmissions().then((subs) => badge('cabinet', subs.filter((x) => x.status === 'submitted').length)).catch(() => {});
+  } else {
+    // "Повторить сегодня" badge on Words, once the word bank has loaded.
+    loadBanks().then((b) => badge('words', b.dueCount(user))).catch(() => {});
+  }
+  return nav;
+}
+
+// Three tiles on a book page: Words, Grammar, Sounds.
+function bankTiles() {
+  const words = h('small', null, 'Карточки с повторением');
+  const wordsTile = h('a', { class: 'bank-tile', href: '#/words' },
+    h('span', { class: 'bt-icon' }, icon('layers')), h('span', { class: 'bt-text' }, h('b', null, 'Слова'), words));
+  loadBanks().then((b) => {
+    const due = b.dueCount(user);
+    words.textContent = due ? 'Повторить сегодня: ' + due : b.cardTotal() + ' слов в карточках';
+    if (due) wordsTile.append(h('span', { class: 'bt-badge', title: 'Повторить сегодня' }, due));
+  }).catch(() => {});
+  const tile = (href, ico, title, sub) => h('a', { class: 'bank-tile', href },
+    h('span', { class: 'bt-icon' }, icon(ico)), h('span', { class: 'bt-text' }, h('b', null, title), h('small', null, sub)));
+  return h('div', { class: 'bank-tiles' }, wordsTile,
+    tile('#/grammar', 'book-open', 'Грамматика', 'Правила каждого урока'),
+    tile('#/sounds', 'audio-lines', 'Звуки', 'Как звучит /iː/, /æ/, /θ/…'));
 }
 
 function shell(...content) {
@@ -243,6 +298,13 @@ function loginView() {
     body = h('form', { class: 'form', onsubmit: (e) => { e.preventDefault(); store.localLogin(name.value, role, pass.value, gender).then(done, fail); } },
       roleTabs, genderWrap, name, passwordField(pass, { generate: true }), err, h('button', { class: 'btn primary', type: 'submit' }, 'Войти'),
       h('p', { class: 'muted small' }, 'Демо-режим. При первом входе аккаунт создаётся с этим паролем; потом входите с тем же паролем.'), consentNote());
+    // Test mode (?test): one tap logs in with a ready-made account.
+    if (isTestMode()) {
+      body.prepend(h('div', { class: 'test-accounts' },
+        h('div', { class: 'tp-label' }, 'Тестовые аккаунты (пароль ' + TEST_ACCOUNTS[0].password + ')'),
+        TEST_ACCOUNTS.map((a) => h('button', { type: 'button', class: 'btn soft small', onclick: () => store.localLogin(a.name, a.role, a.password, a.gender).then(done, fail) },
+          icon(a.role === 'teacher' ? 'graduation-cap' : 'book-open'), ' ', a.name))));
+    }
   } else {
     let mode = 'in';
     const name = h('input', { class: 'inp', placeholder: 'Имя и фамилия', autocomplete: 'name', style: { display: 'none' } });
@@ -313,8 +375,8 @@ function loginView() {
 
 // ---------- student ----------
 
-function unitBlocks(subsByTest, linkFor) {
-  return h('div', { class: 'unit-grid' }, UNITS.map((u) => h('section', { class: 'unit-card', style: { '--uc': u.color } },
+function unitBlocks(subsByTest, linkFor, units = UNITS, { status = true } = {}) {
+  return h('div', { class: 'unit-grid' }, units.map((u) => h('section', { class: 'unit-card', style: { '--uc': u.color } },
     h('div', { class: 'uc-top' },
       h('span', { class: 'uc-num' }, u.unit),
       h('div', null, h('div', { class: 'uc-title' }, u.title), h('div', { class: 'uc-topics' }, u.topics))),
@@ -325,32 +387,89 @@ function unitBlocks(subsByTest, linkFor) {
       return h(href ? 'a' : 'div', { class: 'test-row' + (href ? '' : ' disabled'), href },
         h('span', { class: 'tr-code' }, l.code),
         h('span', { class: 'tr-title' }, l.title),
-        s?.grade ? h('span', { class: 'grade-pill' }, s.grade) : h('span', { class: 'tr-st ' + st.c, title: st.t }, st.icon));
+        !status ? h('span', { class: 'tr-go' }, icon('chevron-right'))
+          : s?.grade ? h('span', { class: 'grade-pill' }, s.grade) : h('span', { class: 'tr-st ' + st.c, title: st.t }, st.icon));
     })))));
 }
 
-async function studentHome() {
+// Home for both roles: the shelf of books.
+async function libraryView() {
+  const teacherMode = user.role === 'teacher';
+  const subs = teacherMode ? [] : await store.listSubmissions(user.id);
+  if (!teacherMode) user = (await store.currentUser()) || user;
+  const teacher = teacherMode ? null : await loadTeacher();
+  const card = (b) => {
+    const codes = new Set(b.units.flatMap((u) => u.lessons.map((l) => l.code)));
+    const mine = subs.filter((s) => codes.has(s.test));
+    const graded = mine.filter((s) => s.status === 'graded').length;
+    const total = codes.size;
+    return h('a', { class: 'book-card', href: '#/book/' + b.id, style: { '--bk1': b.color, '--bk2': b.color2 } },
+      h('div', { class: 'book-cover', 'aria-hidden': 'true' },
+        h('span', { class: 'bc-spine' }),
+        h('span', { class: 'bc-series' }, b.series),
+        h('span', { class: 'bc-level' }, b.level),
+        h('span', { class: 'bc-ed' }, b.edition),
+        h('span', { class: 'bc-dots' }, b.units.map((u) => h('i', { style: { background: u.color } })))),
+      h('div', { class: 'book-info' },
+        h('div', { class: 'bi-top' }, h('b', null, b.series + ' ' + b.edition), h('span', { class: 'bi-cefr' }, b.cefr)),
+        h('div', { class: 'bi-level' }, b.level),
+        h('p', { class: 'muted small' }, b.about),
+        h('div', { class: 'bi-meta' }, b.units.length + ' юнитов · ' + total + ' уроков · ' + total * TEST_LEN + ' заданий'),
+        teacherMode ? null : h('div', { class: 'bi-progress' }, h('span', { class: 'wr-bar' }, h('i', { style: { width: Math.round((graded / total) * 100) + '%' } })),
+          h('small', null, 'Начато ' + mine.length + ' · проверено ' + graded + ' из ' + total)),
+        h('span', { class: 'btn primary small bi-open' }, 'Открыть ', icon('chevron-right'))));
+  };
+  shell(
+    genderPrompt(),
+    h('div', { class: 'hero' },
+      h('div', null,
+        h('h1', null, teacherMode ? 'Здравствуйте, ' : 'Привет, ', user.name.split(' ')[0], '! 👋'),
+        h('p', { class: 'muted' }, teacherMode
+          ? 'Выберите книгу, чтобы посмотреть темы и задания с ответами. Работы учеников — в разделе «Кабинет».'
+          : 'Выберите книгу. Внутри — юниты и уроки, в каждом уроке ' + TEST_LEN + ' заданий.'),
+        teacherMode ? null : teacherLine(teacher))),
+    h('div', { class: 'book-grid' }, BOOKS.map(card),
+      h('div', { class: 'book-card soon', 'aria-disabled': 'true' },
+        h('div', { class: 'book-cover blank', 'aria-hidden': 'true' }, h('span', { class: 'bc-soon' }, 'Скоро')),
+        h('div', { class: 'book-info soon-info' }, h('b', null, 'Скоро')))));
+}
+
+const teacherLine = (teacher) => h('p', { class: 'teacher-line' }, teacher
+  ? [teacher.gender === 'f' ? '🧑‍🏫 Ваша учительница: ' : '🧑‍🏫 Ваш учитель: ', h('b', null, teacher.name)]
+  : '⏳ Учитель ещё не добавил вас в свой класс. Задания можно делать уже сейчас — их увидят, когда вас добавят.');
+
+// A book: its units and lessons table.
+async function bookView(id) {
+  const book = bookById(id);
+  if (!book) return go('/');
+  if (user.role === 'teacher') {
+    return shell(
+      h('a', { class: 'back dark', href: '#/' }, '← Все книги'),
+      h('div', { class: 'hero' }, h('div', null,
+        h('h1', null, book.series + ' ', h('span', { class: 'muted-h' }, book.edition + ' · ' + book.level)),
+        h('p', { class: 'muted' }, 'Темы книги. Откройте урок, чтобы посмотреть все задания с правильными ответами.'))),
+      unitBlocks({}, (l) => '#/preview/' + l.code, book.units, { status: false }));
+  }
   const subs = await store.listSubmissions(user.id);
   const byTest = Object.fromEntries(subs.map((s) => [s.test, s]));
   const graded = subs.filter((s) => s.status === 'graded').length;
   // Refresh: the teacher may have added this student after they logged in.
   user = (await store.currentUser()) || user;
   const teacher = await loadTeacher();
+  const lessons = book.units.flatMap((u) => u.lessons).length;
   shell(
-    genderPrompt(),
+    h('a', { class: 'back dark', href: '#/' }, '← Все книги'),
     h('div', { class: 'hero' },
       h('div', null,
-        h('h1', null, 'Привет, ', user.name.split(' ')[0], '! 👋'),
+        h('h1', null, book.series + ' ', h('span', { class: 'muted-h' }, book.edition + ' · ' + book.level)),
         h('p', { class: 'muted' }, `Выберите урок. В каждом уроке ${TEST_LEN} заданий вперемешку: практика, тексты и теория грамматики.`),
-        h('p', { class: 'teacher-line' }, teacher
-          ? [teacher.gender === 'f' ? '🧑‍🏫 Ваша учительница: ' : '🧑‍🏫 Ваш учитель: ', h('b', null, teacher.name)]
-          : '⏳ Учитель ещё не добавил вас в свой класс. Задания можно делать уже сейчас — их увидят, когда вас добавят.')),
+        teacherLine(teacher)),
       h('div', { class: 'hero-stats' },
         h('div', null, h('b', null, subs.length), h('small', null, 'начато')),
         h('div', null, h('b', null, graded), h('small', null, 'проверено')),
-        h('div', null, h('b', null, TESTS.length), h('small', null, 'всего уроков')))),
-    bankTiles(user),
-    unitBlocks(byTest, (l) => '#/test/' + l.code));
+        h('div', null, h('b', null, lessons), h('small', null, 'всего уроков')))),
+    bankTiles(),
+    unitBlocks(byTest, (l) => '#/test/' + l.code, book.units));
 }
 
 async function testView(code) {
@@ -442,14 +561,16 @@ async function testView(code) {
 }
 
 // Opens the lesson's grammar rule over the test.
-const ruleButton = (code) => (hasGrammar(code)
-  ? h('button', { type: 'button', class: 'rule-btn', onclick: () => openGrammarSheet(code) }, '📘 Правило')
-  : null);
+// Opens the lesson's grammar rule over the test (students only).
+const ruleButton = (code) => h('button', { type: 'button', class: 'rule-btn', onclick: async () => {
+  const b = await loadBanks();
+  if (b.hasGrammar(code)) b.openGrammarSheet(code); else toast('Для этого урока правила пока нет.');
+} }, icon('book-open'), ' Правило');
 
-function testHeader(test, extra = []) {
+function testHeader(test, extra = [], back = '#/book/' + bookOfLesson(test.code).id) {
   const u = test.unit;
   return h('section', { class: 'unit-header', style: { '--uc': u.color } },
-    h('a', { class: 'back', href: '#/' }, '← Назад'),
+    h('a', { class: 'back', href: back }, '← Назад'),
     h('div', { class: 'uh-main' },
       h('div', { class: 'uh-num' }, h('small', null, 'UNIT ' + u.unit), test.code),
       h('div', null, h('h1', null, test.title), h('p', null, test.topics))),
@@ -612,13 +733,10 @@ async function teacherHome() {
   shell(
     genderPrompt(),
     h('div', { class: 'hero' }, h('div', null, h('h1', null, 'Кабинет ' + roleWord('teacher', user.gender, 'gen')), h('p', { class: 'muted' }, 'Добавляйте учеников, проверяйте их работы, исправляйте ошибки и оставляйте комментарии.'))),
-    bankTiles(user),
     myStudents,
     h('section', { class: 'card' }, h('h2', null, 'На проверку ', h('span', { class: 'count' }, toCheck.length)), queue),
     h('section', { class: 'card' }, h('h2', null, 'Журнал'),
-      h('p', { class: 'muted small' }, 'В каждой клетке три урока (A, B, C). Цифра — оценка, «!» — ждёт проверки, «…» — ученик делает, «↺» — на доработке.'), matrix),
-    h('section', { class: 'card' }, h('h2', null, 'Все задания с ответами'), h('p', { class: 'muted small' }, 'Выберите урок, чтобы посмотреть его задания и правильные ответы.'),
-      h('div', { class: 'unit-links' }, TESTS.map((t) => h('a', { class: 'unit-link', href: '#/preview/' + t.code, style: { '--uc': t.unit.color } }, t.code)))));
+      h('p', { class: 'muted small' }, 'В каждой клетке три урока (A, B, C). Цифра — оценка, «!» — ждёт проверки, «…» — ученик делает, «↺» — на доработке.'), matrix));
 }
 
 async function studentProgressView(studentId) {
@@ -627,7 +745,7 @@ async function studentProgressView(studentId) {
   if (!st) throw new Error('Этого ученика нет в вашем классе.');
   const byTest = Object.fromEntries(subs.map((s) => [s.test, s]));
   shell(
-    h('a', { class: 'back dark', href: '#/' }, '← Кабинет'),
+    h('a', { class: 'back dark', href: '#/cabinet' }, '← Кабинет'),
     h('div', { class: 'hero' }, h('h1', null, st?.name || 'Ученик')),
     unitBlocks(byTest, (l, s) => (s ? '#/review/' + s.id : null)));
 }
@@ -638,7 +756,7 @@ async function previewView(code) {
   const entries = buildTest(test);
   const ctx = { mode: 'review', status: 'graded', showKey: true, answers: {}, review: {}, onAnswer() {}, onReview() {} };
   shell(
-    testHeader(test, [ruleButton(code), h('span', { class: 'chip-st st-none' }, 'Просмотр с ответами')]),
+    testHeader(test, [h('span', { class: 'chip-st st-none' }, 'Просмотр с ответами')]),
     paged(test, entries, (e) => {
       const card = renderItem(e, ctx);
       card.querySelector('.review-ctl')?.remove();
@@ -710,7 +828,7 @@ async function reviewView(subId) {
 
   drawTotals();
   shell(
-    testHeader(test, [h('span', { class: 'who-big' }, '👤 ', sub.student_name), statusChip(sub.status)]),
+    testHeader(test, [h('span', { class: 'who-big' }, '👤 ', sub.student_name), statusChip(sub.status)], '#/cabinet'),
     h('div', { class: 'notice' }, 'Автопроверка уже выставлена. Проверьте Speaking и Writing, при необходимости измените оценку любого задания, напишите исправление и комментарий. Всё сохраняется автоматически.'),
     paged(test, entries, (e) => renderItem(e, ctx)).el,
     h('section', { class: 'card grade-card' },
@@ -723,13 +841,13 @@ async function reviewView(subId) {
           if (!grade) return toast('Выберите оценку.', 'error');
           autosave.cancel();
           pendingSave = null;
-          if (await persist('graded', 'Оценка поставлена.')) go('/');
+          if (await persist('graded', 'Оценка поставлена.')) go('/cabinet');
         } }, 'Поставить оценку'),
         h('button', { class: 'btn', onclick: async () => {
           if (!confirm(`Вернуть работу ${roleWord('student', sub.student_gender, 'dat')} на доработку? ${roleWord('student', sub.student_gender, 'nom', true)} сможет изменить ответы.`)) return;
           autosave.cancel();
           pendingSave = null;
-          if (await persist('returned', `Работа возвращена ${roleWord('student', sub.student_gender, 'dat')}.`)) go('/');
+          if (await persist('returned', `Работа возвращена ${roleWord('student', sub.student_gender, 'dat')}.`)) go('/cabinet');
         } }, 'Вернуть на доработку'),
         saveState)),
   );

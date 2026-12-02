@@ -4,6 +4,7 @@
 //   #/grammar, #/grammar/<code>           — Grammar Bank: a short rule for every lesson
 // Each view gets `shell` (page frame from main.js) and the current user.
 import { h, rich } from './ui.js';
+import { icon } from './icons.js';
 import { UNITS } from '../data/units/index.js';
 import { VOCAB, cardId, speakable } from '../data/bank/vocab.js';
 import { GRAMMAR } from '../data/bank/grammar.js';
@@ -23,7 +24,7 @@ export function sayText(text) {
 }
 
 const sayBtn = (text, cls = 'say') => h('button', { type: 'button', class: cls, title: 'Послушать', 'aria-label': 'Послушать',
-  onclick: (e) => { e.stopPropagation(); sayText(text); } }, '🔊');
+  onclick: (e) => { e.stopPropagation(); sayText(text); } }, icon('volume-2'));
 
 function shuffle(a) {
   const r = a.slice();
@@ -41,18 +42,8 @@ export function dueCount(user) {
   return ALL_CARDS.filter((c) => isDue(srs[c.id], today)).length;
 }
 
-// Three big tiles on the home pages.
-export function bankTiles(user) {
-  const due = dueCount(user);
-  const tile = (href, icon, title, sub, badge) => h('a', { class: 'bank-tile', href },
-    h('span', { class: 'bt-icon' }, icon),
-    h('span', { class: 'bt-text' }, h('b', null, title), h('small', null, sub)),
-    badge ? h('span', { class: 'bt-badge', title: 'Повторить сегодня' }, badge) : null);
-  return h('div', { class: 'bank-tiles' },
-    tile('#/words', '🃏', 'Слова', due ? `Повторить сегодня: ${due}` : `${ALL_CARDS.length} слов в карточках`, due || null),
-    tile('#/grammar', '📘', 'Грамматика', 'Правила каждого урока'),
-    tile('#/sounds', '🔊', 'Звуки', 'Как звучит /iː/, /æ/, /θ/…'));
-}
+// Number of flashcards (shown on the Words tile of a book page).
+export const cardTotal = () => ALL_CARDS.length;
 
 const backLink = (href, text) => h('a', { class: 'back dark', href }, '← ', text);
 
@@ -66,7 +57,7 @@ export function wordsHome(shell, user) {
     backLink('#/', 'Главная'),
     h('div', { class: 'hero' },
       h('div', null,
-        h('h1', null, '🃏 Слова'),
+        h('h1', { class: 'with-ico' }, icon('layers'), 'Слова'),
         h('p', { class: 'muted' }, 'Карточки со словами каждого урока. Нажмите на карточку, чтобы увидеть перевод. Отвечайте честно: «Помню» — слово вернётся через несколько дней, «Не помню» — повторим ещё раз сегодня и завтра.')),
       h('div', { class: 'hero-stats' },
         h('div', null, h('b', null, total.learned), h('small', null, 'выучено')),
@@ -235,8 +226,8 @@ export function grammarCard(code) {
 export function grammarList(shell) {
   shell(
     backLink('#/', 'Главная'),
-    h('div', { class: 'hero' }, h('div', null, h('h1', null, '📘 Грамматика'),
-      h('p', { class: 'muted' }, 'Короткие правила к каждому уроку: таблица, примеры и частые ошибки. Справку можно открыть и прямо из теста — кнопка «📘 Правило».'))),
+    h('div', { class: 'hero' }, h('div', null, h('h1', { class: 'with-ico' }, icon('book-open'), 'Грамматика'),
+      h('p', { class: 'muted' }, 'Короткие правила к каждому уроку: таблица, примеры и частые ошибки. Справку можно открыть и прямо из теста — кнопка «Правило».'))),
     h('div', { class: 'unit-grid' }, UNITS.map((u) => h('section', { class: 'unit-card', style: { '--uc': u.color } },
       h('div', { class: 'uc-top' }, h('span', { class: 'uc-num' }, u.unit), h('div', null, h('div', { class: 'uc-title' }, u.title))),
       h('div', { class: 'uc-tests' }, u.lessons.map((l) => h('a', { class: 'test-row', href: '#/grammar/' + l.code },
@@ -253,7 +244,7 @@ export function grammarLesson(shell, code) {
     grammarCard(code),
     h('div', { class: 'page-nav' },
       prev ? h('a', { class: 'btn', href: '#/grammar/' + prev.code }, '← ', prev.code) : h('span'),
-      h('a', { class: 'btn soft', href: '#/words/' + code }, '🃏 Слова ', code),
+      h('a', { class: 'btn soft', href: '#/words/' + code }, icon('layers'), ' Слова ', code),
       next ? h('a', { class: 'btn', href: '#/grammar/' + next.code }, next.code, ' →') : h('span')));
 }
 
@@ -262,7 +253,7 @@ export function openGrammarSheet(code) {
   document.getElementById('gb-sheet')?.remove();
   const close = () => { dlg.close(); };
   const dlg = h('dialog', { id: 'gb-sheet', class: 'sheet', 'aria-label': 'Правило урока' },
-    h('div', { class: 'sheet-bar' }, h('b', null, '📘 Правило урока'), h('button', { type: 'button', class: 'x', 'aria-label': 'Закрыть', onclick: close }, '✕')),
+    h('div', { class: 'sheet-bar' }, h('b', { class: 'with-ico' }, icon('book-open'), 'Правило урока'), h('button', { type: 'button', class: 'x', 'aria-label': 'Закрыть', onclick: close }, '✕')),
     h('div', { class: 'sheet-body' }, grammarCard(code)));
   // A click on the dimmed backdrop (outside the panel) closes it.
   dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
@@ -298,7 +289,7 @@ const SOUND_GROUPS = [
 export function soundsView(shell) {
   shell(
     backLink('#/', 'Главная'),
-    h('div', { class: 'hero' }, h('div', null, h('h1', null, '🔊 Звуки'),
+    h('div', { class: 'hero' }, h('div', null, h('h1', { class: 'with-ico' }, icon('audio-lines'), 'Звуки'),
       h('p', { class: 'muted' }, 'Все звуки английского языка с примерами. Нажмите на карточку, чтобы послушать слово. В заданиях символы вроде /æ/ тоже можно нажать.'))),
     SOUND_GROUPS.map((g) => h('section', { class: 'card sb-group', style: { '--sc': g.color } },
       h('h2', null, g.title),

@@ -52,10 +52,48 @@ export function applyTheme() {
   root.dataset.season = r.season;
   root.dataset.time = r.night ? 'night' : 'day';
   root.style.colorScheme = r.night ? 'dark' : 'light';
+  // Card and interface decorations (css: "seasonal cards") only animate when fx is on.
+  root.dataset.fx = r.fx ? 'on' : 'off';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#ffffff';
   const key = `${r.season}|${r.night}|${r.fx}`;
-  if (key !== fxKey) { fxKey = key; drawParticles(r); }
+  if (key !== fxKey) { fxKey = key; drawParticles(r); drawTree(r); }
+}
+
+// New Year: a small tree in the bottom-right corner. Tap it: it shakes and the lights change.
+const TREE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 130" aria-hidden="true">
+  <rect x="44" y="104" width="12" height="14" rx="2" fill="#8a5a33"/>
+  <rect x="24" y="112" width="20" height="14" rx="2" fill="#d6283b"/><rect x="32" y="112" width="4" height="14" fill="#ffd23f"/>
+  <rect x="58" y="114" width="18" height="12" rx="2" fill="#3ea6ff"/><rect x="65" y="114" width="4" height="12" fill="#fff"/>
+  <path class="t-tier" d="M50 50 L84 106 H16 Z" fill="#1c7a45"/>
+  <path class="t-tier" d="M50 32 L76 80 H24 Z" fill="#23934f"/>
+  <path class="t-tier" d="M50 16 L68 56 H32 Z" fill="#2aa85b"/>
+  <path d="M30 70 Q50 82 72 68" class="t-garland"/><path d="M22 96 Q50 110 80 94" class="t-garland"/><path d="M36 46 Q50 54 64 44" class="t-garland"/>
+  <g class="t-lights">
+    <circle cx="38" cy="48" r="3.2" class="l0"/><circle cx="58" cy="50" r="3.2" class="l1"/>
+    <circle cx="34" cy="74" r="3.4" class="l2"/><circle cx="50" cy="78" r="3.4" class="l3"/><circle cx="66" cy="72" r="3.4" class="l0"/>
+    <circle cx="26" cy="98" r="3.6" class="l1"/><circle cx="44" cy="102" r="3.6" class="l2"/><circle cx="62" cy="101" r="3.6" class="l3"/><circle cx="78" cy="96" r="3.6" class="l0"/>
+  </g>
+  <path class="t-star" d="M50 2 L54 11 L64 12 L56.5 18.5 L59 28 L50 23 L41 28 L43.5 18.5 L36 12 L46 11 Z" fill="#ffd23f"/>
+</svg>`;
+
+function drawTree({ season }) {
+  document.getElementById('season-tree')?.remove();
+  if (season !== 'newyear') return;
+  const svg = new DOMParser().parseFromString(TREE_SVG, 'image/svg+xml').documentElement;
+  let mode = 0;
+  const tree = h('button', { id: 'season-tree', type: 'button', title: 'С Новым годом!', 'aria-label': 'Новогодняя ёлка', onclick: () => {
+    tree.classList.remove('shake');
+    void tree.offsetWidth; // restart the animation
+    tree.classList.add('shake');
+    mode = (mode + 1) % 3;
+    tree.dataset.lights = String(mode);
+    // Fireworks with sound, rising from the tree (module loaded on the first tap).
+    const r = tree.getBoundingClientRect();
+    import('./fireworks.js').then((m) => m.fireworks({ from: { x: r.left + r.width / 2, y: r.top + 10 } })).catch(() => {});
+  } });
+  tree.append(document.importNode(svg, true));
+  document.body.append(tree);
 }
 
 // Gentle falling snow / petals / leaves, or rising sparkles in summer. Purely decorative.
@@ -90,7 +128,14 @@ function drawParticles({ season, night, fx }) {
       layer.append(h('span', { class: 'star', style: { left: Math.random() * 100 + 'vw', top: Math.random() * 60 + 'vh', animationDelay: -Math.random() * 4 + 's' } }, '✦'));
     }
   }
+  // A strip along the bottom of the screen: snow drift, grass with flowers, waves, fallen leaves.
+  layer.append(h('div', { class: 'fx-ground' }));
   document.body.prepend(layer);
+}
+
+// Hidden tab: pause all decorative animations (saves battery and CPU).
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => document.documentElement.toggleAttribute('data-hidden', document.hidden));
 }
 
 // Re-check "auto" every 5 minutes so evening switches to night without a reload.
