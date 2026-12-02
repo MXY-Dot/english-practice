@@ -13,12 +13,15 @@ const ICONS = {
   pause: [['rect', { x: '14', y: '4', width: '4', height: '16', rx: '1' }], ['rect', { x: '6', y: '4', width: '4', height: '16', rx: '1' }]],
   'rotate-ccw': [['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }], ['path', { d: 'M3 3v5h5' }]],
   snail: [['path', { d: 'M2 13a6 6 0 1 0 12 0 4 4 0 1 0-8 0 2 2 0 0 0 4 0' }], ['circle', { cx: '10', cy: '13', r: '8' }], ['path', { d: 'M2 21h12c4.4 0 8-3.6 8-8V7a2 2 0 1 0-4 0v6' }], ['path', { d: 'M18 3 19.1 5.2' }], ['path', { d: 'M22 3 20.9 5.2' }]],
-  'chevron-right': [['path', { d: 'm9 18 6-6-6-6' }]],
+  mic: [['path', { d: 'M12 19v3' }], ['path', { d: 'M19 10v2a7 7 0 0 1-14 0v-2' }], ['rect', { x: '9', y: '2', width: '6', height: '13', rx: '3' }]],
+  square: [['rect', { x: '4', y: '4', width: '16', height: '16', rx: '3' }]],
+  x: [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],
+  'chevron-right':[['path', { d: 'm9 18 6-6-6-6' }]],
   'graduation-cap': [['path', { d: 'M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z' }], ['path', { d: 'M22 10v6' }], ['path', { d: 'M6 12.5V16a6 3 0 0 0 12 0v-3.5' }]],
 };
 
 // Icons that read better filled (play / pause).
-const FILLED = new Set(['play', 'pause']);
+const FILLED = new Set(['play', 'pause', 'square']);
 
 export function icon(name, cls = '') {
   const svg = document.createElementNS(NS, 'svg');

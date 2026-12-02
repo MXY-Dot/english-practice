@@ -208,50 +208,134 @@ export async function playWord(word, { slow = false, onEnd, onState } = {}) {
 export const recordingSupported = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 const Recognition = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 
-// Records up to `maxMs`. Resolves to { audio: dataURL, transcript } after stop().
+// Records up to `maxMs` of actual recording (pauses do not count).
+// Returns { stop(), done, pause(), resume(), paused, elapsed(), level() }:
+//  - done resolves to { audio: dataURL, transcript } after stop();
+//  - level() is the current loudness 0…1 for the live equalizer (0 while paused).
 export async function startRecording(maxMs = 20000) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) => MediaRecorder.isTypeSupported?.(m));
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
   const chunks = [];
-  let transcript = '';
+
+  // Speech recognition (optional): restarted after a pause, the text parts are joined.
+  const parts = [];
   let recog = null;
-  if (Recognition) {
+  function startRecog() {
+    if (!Recognition) return;
     try {
-      recog = new Recognition();
-      recog.lang = 'en-GB';
-      recog.interimResults = false;
-      recog.continuous = true;
-      recog.onresult = (e) => {
-        transcript = Array.from(e.results).map((r) => r[0].transcript).join(' ').trim();
-      };
-      recog.onerror = () => {};
-      recog.start();
-    } catch {
-      recog = null;
-    }
+      const r = new Recognition();
+      const idx = parts.push('') - 1;
+      r.lang = 'en-GB';
+      r.interimResults = false;
+      r.continuous = true;
+      r.onresult = (e) => { parts[idx] = Array.from(e.results).map((x) => x[0].transcript).join(' ').trim(); };
+      r.onerror = () => {};
+      r.start();
+      recog = r;
+    } catch { recog = null; }
   }
+  const stopRecog = () => { try { recog?.stop(); } catch {} recog = null; };
+
+  // Loudness for the equalizer.
+  let ac = null;
+  let analyser = null;
+  let buf = null;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ac = new AC();
+    analyser = ac.createAnalyser();
+    analyser.fftSize = 512;
+    buf = new Uint8Array(analyser.fftSize);
+    ac.createMediaStreamSource(stream).connect(analyser);
+    // Created after the microphone prompt, the context may start "suspended" (silent levels).
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+  } catch { analyser = null; }
+
+  // Recorded time without pauses.
+  let total = 0;
+  let since = Date.now();
+  let paused = false;
+  const elapsed = () => total + (paused ? 0 : Date.now() - since);
+
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise((resolve) => {
     rec.onstop = async () => {
+      clearInterval(limit);
       stream.getTracks().forEach((t) => t.stop());
-      try { recog?.stop(); } catch {}
+      stopRecog();
+      try { ac?.close(); } catch {}
       // Give recognition a moment to deliver its final result.
       await new Promise((r) => setTimeout(r, 400));
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      resolve({ audio: await blobToDataURL(blob), transcript });
+      resolve({ audio: await blobToDataURL(blob), transcript: parts.filter(Boolean).join(' ').trim() });
     };
   });
   rec.start();
-  const timer = setTimeout(() => rec.state !== 'inactive' && rec.stop(), maxMs);
-  return {
+  startRecog();
+  const limit = setInterval(() => { if (elapsed() >= maxMs && rec.state !== 'inactive') rec.stop(); }, 200);
+
+  const ctl = {
+    done,
+    get paused() { return paused; },
+    elapsed,
     stop() {
-      clearTimeout(timer);
       if (rec.state !== 'inactive') rec.stop();
       return done;
     },
-    done,
+    pause() {
+      if (paused || rec.state !== 'recording' || !rec.pause) return;
+      rec.pause();
+      total += Date.now() - since;
+      paused = true;
+      stopRecog();
+    },
+    resume() {
+      if (!paused || rec.state !== 'paused') return;
+      rec.resume();
+      since = Date.now();
+      paused = false;
+      startRecog();
+    },
+    level() {
+      if (!analyser || paused) return 0;
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      return Math.min(1, Math.sqrt(sum / buf.length) * 3.2);
+    },
   };
+  return ctl;
+}
+
+// Waveform of a recording for the player: `count` peaks 0…1 (cached by source).
+const peaksCache = new Map();
+export function waveformPeaks(src, count = 48) {
+  const key = count + '|' + src;
+  if (!peaksCache.has(key)) {
+    peaksCache.set(key, (async () => {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      const data = await (await fetch(src)).arrayBuffer();
+      const ac = new AC();
+      try {
+        const audio = await ac.decodeAudioData(data);
+        const ch = audio.getChannelData(0);
+        const step = Math.floor(ch.length / count) || 1;
+        const peaks = [];
+        for (let i = 0; i < count; i++) {
+          let sum = 0;
+          const from = i * step;
+          const to = Math.min(ch.length, from + step);
+          for (let j = from; j < to; j++) sum += ch[j] * ch[j];
+          peaks.push(Math.sqrt(sum / Math.max(1, to - from)));
+        }
+        const max = Math.max(...peaks) || 1;
+        return peaks.map((p) => p / max);
+      } finally { try { ac.close(); } catch {} }
+    })().catch(() => null));
+  }
+  return peaksCache.get(key);
 }
 
 export function blobToDataURL(blob) {

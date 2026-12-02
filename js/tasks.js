@@ -4,7 +4,7 @@
 //  'result' – student sees the checked work (read-only)
 import { h, rich, seededShuffle } from './ui.js';
 import { icon } from './icons.js';
-import { speak, pauseSpeaking, resumeSpeaking, seekSpeaking, ttsSupported, startRecording, recordingSupported, playWord, isSingleWord, lookupWord } from './audio.js';
+import { speak, stopSpeaking, waveformPeaks, pauseSpeaking, resumeSpeaking, seekSpeaking, ttsSupported, startRecording, recordingSupported, playWord, isSingleWord, lookupWord } from './audio.js';
 import { gradeItem, keyText, MANUAL_TYPES, gapCount } from './grading.js';
 import { SECTIONS } from './content.js';
 import { SOUNDS, SOUND_RE } from './sounds.js';
@@ -191,25 +191,54 @@ const fmtTime = (s) => {
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 };
 
-// Compact audio player: ▶/❚❚ button, seekable progress bar, time.
+// Voice-message player like in Telegram: ▶/❚❚, a waveform of the recording
+// (played part coloured, tap to jump), time. The waveform is decoded only when the
+// player scrolls into view (lazy), and cached.
+const WAVE_BARS = 40;
 let playingPill = null;
+const waveObserver = typeof IntersectionObserver !== 'undefined'
+  ? new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (e.isIntersecting) { waveObserver.unobserve(e.target); e.target.loadWave?.(); }
+  }), { rootMargin: '200px' })
+  : null;
+
+// Flat-ish bars from the source text, shown until the real waveform is ready.
+function placeholderPeaks(src) {
+  let x = 0;
+  for (let i = 0; i < src.length; i += 97) x = (x * 31 + src.charCodeAt(i)) >>> 0;
+  return Array.from({ length: WAVE_BARS }, (_, i) => 0.25 + (((x >> (i % 24)) & 7) / 7) * 0.35);
+}
+
 export function audioPill(src) {
   const audio = new Audio();
   audio.preload = 'metadata';
   audio.src = src;
-  const icon = h('span', { class: 'ap-icon' }, '▶');
-  const play = h('button', { type: 'button', class: 'ap-play', title: 'Слушать', 'aria-label': 'Слушать' }, icon);
-  const fill = h('div', { class: 'ap-fill' });
-  const track = h('div', { class: 'ap-track', role: 'slider', 'aria-label': 'Позиция' }, fill);
+  const ico = h('span', { class: 'ap-icon' }, icon('play'));
+  const play = h('button', { type: 'button', class: 'ap-play', title: 'Слушать', 'aria-label': 'Слушать' }, ico);
+  const bars = (cls) => h('div', { class: cls });
+  const base = bars('ap-wave');
+  const done = bars('ap-wave ap-wave-done');
+  const track = h('div', { class: 'ap-track', role: 'slider', 'aria-label': 'Позиция' }, base, done);
   const time = h('span', { class: 'ap-time' }, '0:00');
   const pill = h('div', { class: 'apill' }, play, track, time);
+
+  function drawPeaks(peaks) {
+    const make = () => peaks.map((p) => h('i', { style: { height: Math.max(12, Math.round(p * 100)) + '%' } }));
+    base.replaceChildren(...make());
+    done.replaceChildren(...make());
+  }
+  drawPeaks(placeholderPeaks(src));
+  track.loadWave = () => waveformPeaks(src, WAVE_BARS).then((p) => p && drawPeaks(p.map((v) => 0.18 + Math.sqrt(v) * 0.82)));
+  if (waveObserver) waveObserver.observe(track); else track.loadWave();
 
   let dur = 0;
   const update = () => {
     const d = dur || audio.duration;
-    fill.style.width = d && isFinite(d) ? Math.min(100, (audio.currentTime / d) * 100) + '%' : '0%';
-    time.textContent = audio.paused && !audio.currentTime ? fmtTime(d) : `${fmtTime(audio.currentTime)} / ${fmtTime(d)}`;
+    const p = d && isFinite(d) ? Math.min(100, (audio.currentTime / d) * 100) : 0;
+    done.style.clipPath = `inset(0 ${100 - p}% 0 0)`;
+    time.textContent = audio.paused && !audio.currentTime ? fmtTime(d) : fmtTime(audio.currentTime);
   };
+  update();
   // Recordings from MediaRecorder often report duration = Infinity until scanned; force a scan.
   audio.addEventListener('loadedmetadata', () => {
     if (audio.duration === Infinity) {
@@ -222,9 +251,12 @@ export function audioPill(src) {
       });
     } else { dur = audio.duration; update(); }
   });
+  // Smooth progress while playing (timeupdate fires only ~4 times a second).
+  let raf = 0;
+  const tick = () => { update(); raf = requestAnimationFrame(tick); };
   audio.addEventListener('timeupdate', update);
-  audio.addEventListener('play', () => { icon.textContent = '❚❚'; pill.classList.add('playing'); });
-  audio.addEventListener('pause', () => { icon.textContent = '▶'; pill.classList.remove('playing'); });
+  audio.addEventListener('play', () => { ico.replaceChildren(icon('pause')); pill.classList.add('playing'); cancelAnimationFrame(raf); tick(); });
+  audio.addEventListener('pause', () => { ico.replaceChildren(icon('play')); pill.classList.remove('playing'); cancelAnimationFrame(raf); update(); });
   audio.addEventListener('ended', () => { audio.currentTime = 0; update(); });
   play.onclick = () => {
     if (audio.paused) {
@@ -243,8 +275,37 @@ export function audioPill(src) {
   return pill;
 }
 
-// Voice recorder: record → (red dot + timer, Done / Cancel) → player + Re-record / Delete.
-// onChange receives { audio, transcript } or null when deleted.
+// Live equalizer while recording: bars move in from the right, height = loudness.
+function liveWave(rec) {
+  const n = 36;
+  const levels = new Array(n).fill(0);
+  const bars = Array.from({ length: n }, () => h('i'));
+  const el = h('div', { class: 'vn-live', 'aria-hidden': 'true' }, bars);
+  let last = 0;
+  let raf = 0;
+  let peak = 0;
+  const frame = (t) => {
+    if (!el.isConnected && last) return;
+    // Measure every frame and keep the loudest moment for the next bar, so short sounds show too.
+    peak = Math.max(peak, rec.level());
+    if (t - last > 70) {
+      last = t;
+      if (!rec.paused) {
+        levels.shift();
+        levels.push(peak);
+      }
+      peak = 0;
+      bars.forEach((b, i) => { b.style.height = Math.max(10, Math.round(levels[i] * 100)) + '%'; });
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  el.stop = () => cancelAnimationFrame(raf);
+  return el;
+}
+
+// Voice recorder: record (red dot, timer, live equalizer; Pause / Continue, Done, Cancel)
+// → player + Re-record / Delete. onChange receives { audio, transcript } or null when deleted.
 export function voiceNote(value, onChange, { label = 'Записать голосовое', maxSeconds = 60, big = false } = {}) {
   const wrap = h('div', { class: 'voice-note' + (big ? ' big' : '') });
   let current = value || null; // data URL
@@ -256,12 +317,12 @@ export function voiceNote(value, onChange, { label = 'Записать голо�
       wrap.append(audioPill(current));
       if (recordingSupported) {
         wrap.append(
-          h('button', { type: 'button', class: 'vn-btn', title: 'Перезаписать', onclick: start }, '↻', h('span', null, 'Перезаписать')),
+          h('button', { type: 'button', class: 'vn-btn', title: 'Перезаписать', onclick: start }, icon('rotate-ccw'), h('span', null, 'Перезаписать')),
           h('button', { type: 'button', class: 'vn-btn icon danger', title: 'Удалить запись', 'aria-label': 'Удалить запись',
             onclick: () => { current = null; onChange(null); idle(); } }, '🗑'));
       }
     } else if (recordingSupported) {
-      wrap.append(h('button', { type: 'button', class: 'vn-rec', onclick: start }, h('span', { class: 'vn-mic' }, '🎙'), label));
+      wrap.append(h('button', { type: 'button', class: 'vn-rec', onclick: start }, h('span', { class: 'vn-mic' }, icon('mic')), label));
     } else {
       wrap.append(h('span', { class: 'muted small' }, 'Запись голоса недоступна в этом браузере. Откройте сайт в Chrome.'));
     }
@@ -274,16 +335,32 @@ export function voiceNote(value, onChange, { label = 'Записать голо�
       idle('Нет доступа к микрофону. Разрешите его в настройках браузера.');
       return;
     }
+    // Do not record the site's own audio over the answer.
+    stopSpeaking();
     let cancelled = false;
-    const t0 = Date.now();
     const clock = h('span', { class: 'vn-clock' }, '0:00');
-    const timer = setInterval(() => { clock.textContent = fmtTime((Date.now() - t0) / 1000); }, 250);
-    wrap.replaceChildren(
-      h('div', { class: 'vn-recording' }, h('span', { class: 'vn-dot' }), 'Запись ', clock, h('small', null, ` / ${fmtTime(maxSeconds)}`)),
-      h('button', { type: 'button', class: 'vn-btn primary', onclick: () => rec.stop() }, '■', h('span', null, 'Готово')),
-      h('button', { type: 'button', class: 'vn-btn', onclick: () => { cancelled = true; rec.stop(); } }, '✕', h('span', null, 'Отмена')));
+    const status = h('span', { class: 'vn-status' }, 'Запись');
+    const wave = liveWave(rec);
+    const box = h('div', { class: 'vn-recording' }, h('span', { class: 'vn-dot' }), status, wave, clock, h('small', null, ' / ' + fmtTime(maxSeconds)));
+    const timer = setInterval(() => { clock.textContent = fmtTime(rec.elapsed() / 1000); }, 200);
+    const pauseIco = h('span', { class: 'vn-pico' }, icon('pause'));
+    const pauseTxt = h('span', null, 'Пауза');
+    const pauseBtn = h('button', { type: 'button', class: 'vn-btn vn-pause', onclick: () => {
+      if (rec.paused) rec.resume(); else rec.pause();
+      const p = rec.paused;
+      box.classList.toggle('paused', p);
+      status.textContent = p ? 'Пауза' : 'Запись';
+      pauseIco.replaceChildren(icon(p ? 'mic' : 'pause'));
+      pauseTxt.textContent = p ? 'Продолжить' : 'Пауза';
+    } }, pauseIco, pauseTxt);
+    const canPause = typeof MediaRecorder !== 'undefined' && 'pause' in MediaRecorder.prototype;
+    wrap.replaceChildren(box,
+      canPause ? pauseBtn : null,
+      h('button', { type: 'button', class: 'vn-btn primary', onclick: () => rec.stop() }, icon('square'), h('span', null, 'Готово')),
+      h('button', { type: 'button', class: 'vn-btn', onclick: () => { cancelled = true; rec.stop(); } }, icon('x'), h('span', null, 'Отмена')));
     const res = await rec.done;
     clearInterval(timer);
+    wave.stop();
     if (cancelled) { idle(); return; }
     current = res.audio;
     onChange(res);

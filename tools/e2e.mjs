@@ -344,10 +344,24 @@ try {
     card.querySelector('.vn-rec').click();`);
   await sleep(1500);
   check(await evaluate(`return !!$('#${choiceId} .vn-recording .vn-dot')`), 'recording shows a red dot and timer');
+  check(await evaluate(`return $$('#${choiceId} .vn-live i').length > 20 && $$('#${choiceId} .vn-live i').some(i => parseFloat(i.style.height) > 10)`), 'live equalizer moves with the voice');
   await shot('06b-voice-recording');
+  // Pause: the timer stops; Continue: it goes on.
+  await evaluate(`$('#${choiceId} .vn-pause').click();`);
+  await sleep(300);
+  const t1 = await evaluate(`return $('#${choiceId} .vn-clock').textContent`);
+  await sleep(1300);
+  const t2 = await evaluate(`return [$('#${choiceId} .vn-clock').textContent, $('#${choiceId} .vn-recording').classList.contains('paused'), $('#${choiceId} .vn-pause').textContent]`);
+  check(t1 === t2[0] && t2[1] && t2[2] === 'Продолжить', `recording can be paused (${t1} → ${t2[0]})`);
+  await shot('06b2-voice-paused');
+  await evaluate(`$('#${choiceId} .vn-pause').click();`);
+  await sleep(1200);
+  check(await evaluate(`return $('#${choiceId} .vn-clock').textContent`) !== t1, 'recording continues after pause');
   await evaluate(`[...$('#${choiceId}').querySelectorAll('.vn-btn')].find(b => b.textContent.includes('Готово')).click();`);
   await sleep(1200);
   check(await evaluate(`return !!$('#${choiceId} .voice-note .apill') && !!$('#${choiceId} .vn-btn.icon')`), 'after recording: player with re-record and delete');
+  await sleep(800);
+  check(await evaluate(`return $$('#${choiceId} .apill .ap-wave:not(.ap-wave-done) i').length === 40`), 'player shows a waveform');
   await shot('06c-voice-recorded');
   await shot('06-review');
   await evaluate(`$$('#${gapId} .review-ctl .seg-btn')[1].click();`);

@@ -1315,3 +1315,35 @@ body:has(.consent-box) #season-tree { opacity: .0; pointer-events: none; }
 .tr-go { flex: none; display: grid; place-items: center; color: var(--muted); }
 .test-row:hover .tr-go { color: var(--uc); }
 @media (max-width: 640px) { .topnav.tabbar.n2 { grid-template-columns: repeat(2, 1fr); } }
+
+/* ===================================================================
+   Voice messages like in Telegram: waveform player and live equalizer
+   =================================================================== */
+.ap-track { height: 30px; background: none; border-radius: 0; overflow: visible; }
+.ap-track::before { inset: -6px 0; }
+.ap-wave { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 2px; pointer-events: none; }
+.ap-wave i { flex: 1 1 0; max-width: 4px; min-height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 45%, transparent); transition: height .3s ease; }
+.ap-wave-done { clip-path: inset(0 100% 0 0); }
+.ap-wave-done i { background: linear-gradient(180deg, var(--accent2), var(--accent)); }
+.ap-icon { margin: 0; display: grid; place-items: center; }
+.ap-icon .ic { width: 15px; height: 15px; }
+.apill.playing .ap-icon { letter-spacing: 0; }
+.apill.playing .ap-play { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+.vn-recording { padding: 6px 14px; min-width: 0; flex: 1 1 260px; max-width: 420px; }
+.vn-status { flex: none; min-width: 50px; }
+.vn-live { flex: 1; min-width: 70px; height: 26px; display: flex; align-items: center; gap: 2px; }
+.vn-live i { flex: 1 1 0; max-width: 4px; min-height: 3px; height: 10%; border-radius: 3px; background: #e5508f; transition: height .07s linear; }
+.vn-recording.paused { background: var(--soft); color: var(--muted); }
+.vn-recording.paused .vn-dot { animation: none; background: var(--muted); }
+.vn-recording.paused .vn-live i { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.vn-btn .ic { width: 15px; height: 15px; }
+.vn-pico { display: grid; place-items: center; }
+.vn-pause { color: #d23c74; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #e5508f 45%, var(--paper)); }
+.vn-mic .ic { width: 16px; height: 16px; }
+.voice-note.big .vn-mic .ic { width: 19px; height: 19px; }
+@media (max-width: 640px) {
+  .vn-recording { flex-basis: 100%; max-width: none; }
+  .vn-pause span:last-child { display: inline; }
+  .vn-pause { width: auto; padding: 0 14px; }
+}
