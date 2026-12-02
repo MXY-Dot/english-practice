@@ -333,9 +333,10 @@ try {
   check(await evaluate(`return $$('.add-students .pick-row').length`) === 0, 'student is no longer offered');
   await shot('05-teacher-home');
   check(await evaluate(`return $$('.journal .j-pill.book').length >= 1 && !!$('.journal .j-pill.soon') && $$('.journal .j-pill.unit').length === 12`), 'journal: choose a book, then a topic');
+  check(await evaluate(`return $('.journal .j-bookhead')?.textContent.includes('Книга 1') && $$('.journal .bstep').length === 2 && $('.journal .bstep.now')?.textContent === '1' && $('.journal .bprog small')?.textContent === '0/36'`), 'journal table names the book and shows each student\'s book progress');
   await evaluate(`$$('.journal .j-pill.unit')[3].click();`);
   await sleep(200);
-  check(await evaluate(`return $$('.journal .jfull thead th').length === 4 && $('.journal .jl-key').getAttribute('href') === '#/preview/4A' && $$('.journal .jcell').length >= 3`), 'journal topic U4: lessons 4A–4C with links to answers');
+  check(await evaluate(`return $$('.journal .jfull thead tr:last-child th').length === 3 && $('.journal .jl-key').getAttribute('href') === '#/preview/4A' && $$('.journal .jcell').length >= 3`), 'journal topic U4: lessons 4A–4C with links to answers');
   await shot('05b-teacher-journal-unit');
   await evaluate(`$('.journal .j-pill:not(.unit):not(.book):not(.soon)').click();`);
 
@@ -393,6 +394,27 @@ try {
   check(graded.review[gapKey]?.points === 0.5 && graded.review[gapKey]?.correction === 'I am a student.', 'override + correction saved');
   check(graded.review[choiceKey]?.comment === 'Well done!', 'item comment saved');
   check(String(graded.review[choiceKey]?.voice || '').startsWith('data:audio'), 'voice comment saved');
+
+  // Book passed: grade every lesson of book 1 (only in a copy of the data), then the journal
+  // marks the book as passed and the next book ("Скоро") lights up.
+  await evaluate(`
+    window._subsBackup = localStorage.getItem('efp_subs2');
+    const subs = JSON.parse(_subsBackup); const s0 = Object.values(subs)[0];
+    for (let u = 1; u <= 12; u++) for (const L of 'ABC') {
+      const c = u + L;
+      if (!Object.values(subs).some((s) => s.test === c)) subs['bk-' + c] = { ...s0, id: 'bk-' + c, test: c, status: 'graded', grade: 5 };
+    }
+    localStorage.setItem('efp_subs2', JSON.stringify(subs));`);
+  await go('#/settings');
+  await go('#/cabinet');
+  await evaluate(`$$('.journal .j-pill:not(.unit):not(.book):not(.soon)')[0]?.click();`);
+  await sleep(200);
+  check(await evaluate(`return !!$('.journal .bdone') && $('.journal .bstep.done')?.textContent === '✓' && !!$('.journal .bstep.now.soon') && !!$('.journal .j-pill.book.passed') && !!$('.journal .j-pill.soon.lit')`),
+    'all topics graded: book passed, book 2 lights up');
+  await evaluate(`$('.journal').scrollIntoView({ block: 'start' });`);
+  await sleep(300);
+  await shot('05c-teacher-book-passed');
+  await evaluate(`localStorage.setItem('efp_subs2', _subsBackup);`);
 
   console.log('Student sees result');
   await logout();

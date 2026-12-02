@@ -783,14 +783,47 @@ function journalBlock(students, byKey) {
       grade ? h('b', null, s.grade) : null, STATUS[s.status].t);
   };
 
+  // A book is passed by a student when every lesson of it is graded. Books go in order:
+  // the first one not passed is the current one, the rest wait (the next book "lights up").
+  const codesOf = (b) => b.units.flatMap((u) => u.lessons.map((l) => l.code));
+  const gradedIn = (st, b) => codesOf(b).filter((c) => byKey[st.id + ':' + c]?.status === 'graded').length;
+  const passed = (st, b) => gradedIn(st, b) === codesOf(b).length;
+  const classPassed = (b) => students.length > 0 && students.every((st) => passed(st, b));
+  const bookName = (b) => b.series + ' ' + b.level;
+  const bookNo = (b) => BOOKS.indexOf(b) + 1;
+  // Per student: steps ①✓ ② … (the last is the book that is still "Скоро") and the progress.
+  const bookCell = (st) => {
+    const nowIdx = BOOKS.findIndex((b) => !passed(st, b));
+    const steps = [...BOOKS, null].map((b, k) => {
+      const state = b && passed(st, b) ? 'done' : (k === (nowIdx < 0 ? BOOKS.length : nowIdx) ? 'now' : 'wait');
+      const title = b ? `Книга ${k + 1}: ${bookName(b)} — ${state === 'done' ? 'пройдена' : state === 'now' ? 'проходит сейчас' : 'впереди'}`
+        : `Книга ${k + 1}: скоро` + (state === 'now' ? ' — следующая' : '');
+      return h('span', { class: 'bstep ' + state + (b ? '' : ' soon'), title, style: b ? { '--uc': b.color } : null }, state === 'done' ? '✓' : String(k + 1));
+    });
+    const n = gradedIn(st, book), total = codesOf(book).length;
+    return h('div', { class: 'bcell' },
+      h('div', { class: 'bsteps' }, steps),
+      passed(st, book)
+        ? h('span', { class: 'bdone' }, 'Книга пройдена')
+        : h('div', { class: 'bprog', title: `Проверено уроков: ${n} из ${total}` },
+          h('span', { class: 'wr-bar' }, h('i', { style: { width: Math.round((n / total) * 100) + '%' } })), h('small', null, n + '/' + total)));
+  };
+
   function draw() {
     save();
     const unit = book.units.find((u) => u.unit === unitNo) || null;
+    const lastPassed = classPassed(BOOKS[BOOKS.length - 1]);
     const books = h('div', { class: 'j-pills', role: 'tablist', 'aria-label': 'Книга' },
-      BOOKS.map((b) => h('button', { type: 'button', class: 'j-pill book' + (b === book ? ' active' : ''), role: 'tab', 'aria-selected': String(b === book),
+      BOOKS.map((b) => h('button', { type: 'button', class: 'j-pill book' + (b === book ? ' active' : '') + (classPassed(b) ? ' passed' : ''), role: 'tab', 'aria-selected': String(b === book),
+        title: classPassed(b) ? 'Все ученики прошли эту книгу' : bookName(b),
         style: { '--uc': b.color }, onclick: () => { book = b; unitNo = null; draw(); } },
-        icon('library'), h('span', null, b.series + ' ' + b.level))),
-      h('span', { class: 'j-pill soon', 'aria-disabled': 'true' }, 'Скоро'));
+        h('span', { class: 'j-num' }, classPassed(b) ? '✓' : String(bookNo(b))), h('span', null, bookName(b)))),
+      h('span', { class: 'j-pill soon' + (lastPassed ? ' lit' : ''), 'aria-disabled': 'true',
+        title: lastPassed ? 'Следующая книга — скоро' : 'Откроется после книги ' + BOOKS.length },
+        h('span', { class: 'j-num' }, String(BOOKS.length + 1)), 'Скоро'));
+    // The table's top row names the book, so it is clear what the units belong to.
+    const bookHead = (span, extra) => h('th', { colspan: span, class: 'j-bookhead', style: { '--uc': book.color } },
+      h('span', { class: 'j-num' }, String(bookNo(book))), 'Книга ' + bookNo(book) + ' · ' + bookName(book) + (extra ? ' · ' + extra : ''));
     const units = h('div', { class: 'j-pills units', role: 'tablist', 'aria-label': 'Тема' },
       h('button', { type: 'button', class: 'j-pill' + (!unit ? ' active' : ''), onclick: () => { unitNo = null; draw(); } }, 'Все темы'),
       book.units.map((u) => h('button', { type: 'button', class: 'j-pill unit' + (unit === u ? ' active' : ''), title: u.title,
@@ -800,14 +833,19 @@ function journalBlock(students, byKey) {
     if (!students.length) table = h('p', { class: 'muted' }, 'Добавьте учеников в блоке «Мои ученики», и здесь появятся их оценки.');
     else if (!unit) {
       table = h('div', { class: 'table-wrap' }, h('table', { class: 'matrix' },
-        h('thead', null, h('tr', null, h('th', null, 'Ученик'), book.units.map((u) => h('th', { style: { '--uc': u.color } },
-          h('button', { type: 'button', class: 'th-btn', title: u.title, onclick: () => { unitNo = u.unit; draw(); } }, 'U' + u.unit))))),
-        h('tbody', null, students.map((st) => h('tr', null,
+        h('thead', null,
+          h('tr', null, h('th', { rowspan: 2 }, 'Ученик'), h('th', { rowspan: 2, class: 'j-bcol' }, 'Книги'), bookHead(book.units.length)),
+          h('tr', null, book.units.map((u) => h('th', { style: { '--uc': u.color } },
+            h('button', { type: 'button', class: 'th-btn', title: u.title, onclick: () => { unitNo = u.unit; draw(); } }, 'U' + u.unit))))),
+        h('tbody', null, students.map((st) => h('tr', { class: passed(st, book) ? 'row-passed' : '' },
           h('td', null, h('a', { href: '#/student/' + st.id }, st.name)),
+          h('td', { class: 'j-bcol' }, bookCell(st)),
           book.units.map((u) => h('td', null, h('div', { class: 'minis' }, u.lessons.map((l) => mini(st, l))))))))));
     } else {
       table = h('div', { class: 'table-wrap' }, h('table', { class: 'matrix jfull', style: { '--uc': unit.color } },
-        h('thead', null, h('tr', null, h('th', null, 'Ученик'), unit.lessons.map((l) => h('th', null,
+        h('thead', null,
+          h('tr', null, h('th', { rowspan: 2 }, 'Ученик'), bookHead(unit.lessons.length, 'Unit ' + unit.unit)),
+          h('tr', null, unit.lessons.map((l) => h('th', null,
           h('div', { class: 'jl-code' }, l.code),
           h('div', { class: 'jl-title' }, l.title),
           h('a', { class: 'jl-key', href: '#/preview/' + l.code }, icon('book-open'), 'Ответы'))))),

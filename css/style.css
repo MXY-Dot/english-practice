@@ -983,6 +983,47 @@ main.page.page-in { animation: page-in .28s ease both; }
 .jcell b { font-size: 1.1rem; }
 @media (max-width: 640px) { .j-step { flex-direction: column; align-items: stretch; gap: 6px; } }
 
+/* Book numbers, passed books and the book row of the journal table. */
+.j-num {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px;
+  font-size: .74rem; font-weight: 900; background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.j-pill.book .j-num { background: color-mix(in srgb, var(--uc) 22%, transparent); }
+.j-pill.book.active .j-num { background: rgba(255, 255, 255, .25); }
+.j-pill.book.passed .j-num { background: var(--ok); color: #fff; }
+.j-pill.soon.lit {
+  color: var(--accent); border-color: var(--accent); border-style: solid;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: lit-glow 2s ease-in-out infinite;
+}
+@keyframes lit-glow { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent), 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent); } }
+:root[data-ui="off"] .j-pill.soon.lit { animation: none; }
+.matrix th.j-bookhead {
+  text-align: left; color: var(--uc); font-size: .86rem; padding: 8px 10px; border-radius: 12px 12px 0 0;
+  background: color-mix(in srgb, var(--uc) 12%, transparent); border-bottom: 2px solid var(--uc); white-space: nowrap;
+}
+.matrix th.j-bookhead .j-num { margin-right: 8px; background: var(--uc); color: #fff; }
+.matrix th[rowspan] { vertical-align: bottom; }
+.matrix .j-bcol { min-width: 132px; }
+.bcell { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.bsteps { display: flex; align-items: center; gap: 0; }
+.bstep {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: .72rem; font-weight: 900;
+  background: var(--soft); color: var(--muted); position: relative;
+}
+.bstep + .bstep { margin-left: 14px; }
+.bstep + .bstep::before { content: ''; position: absolute; right: 100%; top: 50%; width: 14px; height: 2px; background: var(--line); }
+.bstep.done { background: var(--ok); color: #fff; }
+.bstep.done + .bstep::before { background: var(--ok); }
+.bstep.now { background: var(--uc, var(--accent)); color: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--uc, var(--accent)) 25%, transparent); }
+.bstep.now.soon { background: var(--accent); }
+.bstep.wait.soon { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
+.bprog { display: flex; align-items: center; gap: 6px; width: 100%; }
+.bprog .wr-bar { flex: 1; --uc: var(--ok); }
+.bprog small { color: var(--muted); font-weight: 800; font-size: .74rem; }
+.bdone { font-size: .76rem; font-weight: 900; color: var(--ok); background: var(--ok-bg); padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.matrix tr.row-passed td:first-child a::after { content: ' ✓'; color: var(--ok); }
+
 /* ---------- confirm popup (ask() in ui.js) ---------- */
 .ask {
   border: 0; padding: 26px 24px 20px; width: min(420px, calc(100% - 32px)); border-radius: 26px; text-align: center;
