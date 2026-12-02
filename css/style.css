@@ -1293,11 +1293,16 @@ body:has(.consent-box) #season-tree { opacity: .0; pointer-events: none; }
 }
 
 /* Animations off (theme menu) or reduced motion: decorations stay, but do not move. */
-:root[data-fx="off"] :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card, .topbar, .btn, .hero-stats > div)::before,
-:root[data-fx="off"] :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card, .topbar, .btn, .hero-stats > div)::after,
-:root[data-fx="off"] :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card),
-:root[data-fx="off"] #season-tree, :root[data-fx="off"] #season-tree * { animation: none !important; }
-:root[data-fx="off"] :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card) { --frost: 120px; }
+/* Украшения off (Настройки): no seasonal decorations at all — less to draw on a slow device. */
+:root[data-deco="off"] :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card, .topbar, .btn, .hero-stats > div)::after { content: none !important; }
+:root[data-deco="off"] :is(.card, .bank-tile, .lessons, .gb-card, .book-card)::before { content: none !important; }
+:root[data-deco="off"] :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card) { background-image: none !important; animation: none !important; }
+:root[data-deco="off"][data-season="winter"] :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card) { box-shadow: var(--shadow); }
+/* The unit colour strip comes back when the New Year scarf is off. */
+:root[data-deco="off"][data-season="newyear"] .unit-card::before {
+  inset: 0 0 auto 0; width: auto; height: 5px; background: var(--uc); opacity: .85; filter: none; animation: none; z-index: auto;
+}
+:root[data-deco="off"] #season-tree { display: none; }
 .link-btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 
 /* Fireworks canvas (js/fireworks.js): over everything, never catches clicks. */
@@ -1369,5 +1374,116 @@ body:has(.consent-box) #season-tree { opacity: .0; pointer-events: none; }
 .ab-track .ap-wave i { max-width: 5px; }
 .audio-bar[data-state="playing"] .ap-wave-done i { animation: eq-jump .5s ease-in-out infinite alternate; animation-delay: var(--d, 0s); transform-origin: center; }
 @keyframes eq-jump { from { transform: scaleY(1); } to { transform: scaleY(.55); } }
-:root[data-fx="off"] .audio-bar .ap-wave-done i { animation: none; }
+:root[data-ui="off"] .audio-bar .ap-wave-done i { animation: none; }
 .audio-bar[data-state="idle"] .ab-track { opacity: .75; }
+
+/* ===================================================================
+   Grammar rule in blocks (Грамматика page and the «Правило» window)
+   =================================================================== */
+.gb-head { align-items: flex-start; margin-bottom: 14px; }
+.gb-head h2 { line-height: 1.25; overflow-wrap: anywhere; padding-top: 6px; }
+.gb-block { margin-top: 14px; }
+.gb-block > .tp-label { margin: 0 0 8px; }
+.gb-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gb-rule {
+  display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 12px 14px; border-radius: var(--radius-sm);
+  background: var(--soft); box-shadow: inset 3px 0 0 var(--uc); line-height: 1.55;
+}
+.gb-n {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; margin-top: 1px;
+  background: color-mix(in srgb, var(--uc) 16%, var(--paper)); color: var(--uc); font-weight: 900; font-size: .82rem;
+}
+.gb-rule-text { min-width: 0; overflow-wrap: anywhere; }
+.gb-table-wrap { border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; }
+.gb-table { margin: 0; }
+.gb-ex { align-items: flex-start; }
+.gb-ex > div { min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.gb-ex small { margin-top: 2px; }
+.gb-tip { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; }
+.gb-tip-title { display: block; font-weight: 900; font-size: .78rem; text-transform: uppercase; letter-spacing: .4px; color: var(--part); margin-bottom: 2px; }
+.gb-tip-ico { flex: none; font-size: 1.15rem; line-height: 1.3; }
+@media (max-width: 640px) {
+  .gb-rule { padding: 10px 12px; gap: 10px; }
+  .gb-block { margin-top: 12px; }
+}
+
+/* In a window the rule is plain: no seasonal decorations, no frame. */
+.sheet .gb-card { content-visibility: visible; background: none !important; box-shadow: none !important; animation: none !important; isolation: auto; }
+.sheet .gb-card::before, .sheet .gb-card::after { content: none !important; }
+.sheet-bar b { min-width: 0; }
+
+/* ===================================================================
+   Seasonal decorations never cover text: corner ornaments (sprig, sun,
+   leaf, scarf) sit under the content; snow caps stay thin at the edge.
+   =================================================================== */
+:is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card) { isolation: isolate; }
+:root:is([data-season="spring"], [data-season="summer"], [data-season="autumn"]) :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card)::after { z-index: -1; }
+:root[data-season="newyear"] :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card)::before { z-index: -1; }
+:root:is([data-season="winter"], [data-season="newyear"]) :is(.card, .unit-card, .bank-tile, .lessons, .gb-card, .book-card, .hero-stats > div)::after {
+  height: 10px;
+  background:
+    radial-gradient(11px 6px at 50% 0, var(--snow) 98%, transparent 102%) 0 2px / 34px 7px repeat-x,
+    radial-gradient(7px 4px at 50% 0, var(--snow) 98%, transparent 102%) 19px 2px / 47px 6px repeat-x,
+    linear-gradient(var(--snow), var(--snow)) 0 0 / 100% 4px no-repeat;
+}
+/* The unit strip under the scarf would be hidden: keep the scarf only, but behind the text. */
+:root[data-season="newyear"] .unit-card::before { z-index: -1; }
+
+/* ===================================================================
+   Task animations (Настройки → «Анимация заданий»)
+   =================================================================== */
+/* Check mark that draws itself. */
+.tick { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.tick.draw path { stroke-dasharray: 22; stroke-dashoffset: 22; animation: tick-draw .38s .08s cubic-bezier(.6, 0, .3, 1) forwards; }
+@keyframes tick-draw { to { stroke-dashoffset: 0; } }
+
+/* The answer just picked: a soft bounce, the letter pops, a ripple spreads. */
+.opt { position: relative; overflow: hidden; }
+.opt.just { animation: pick-bounce .42s cubic-bezier(.3, 1.6, .5, 1); }
+.opt.just .letter { animation: letter-pop .45s cubic-bezier(.3, 1.8, .5, 1); }
+.opt.just::after {
+  content: ''; position: absolute; left: 22px; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; pointer-events: none;
+  background: color-mix(in srgb, var(--sc) 35%, transparent); animation: ripple .6s ease-out forwards;
+}
+@keyframes pick-bounce { 0% { transform: scale(.95); } 55% { transform: scale(1.035); } 100% { transform: none; } }
+@keyframes letter-pop { 0% { transform: scale(.3) rotate(-40deg); } 100% { transform: none; } }
+@keyframes ripple { from { transform: scale(0); opacity: 1; } to { transform: scale(14); opacity: 0; } }
+.seg-btn.just, .syl.just, .chip.just { animation: pick-bounce .42s cubic-bezier(.3, 1.6, .5, 1); }
+.syl.just .dot { display: inline-block; animation: letter-pop .45s cubic-bezier(.3, 1.8, .5, 1); }
+select.inp.just { animation: select-flash .6s ease; }
+@keyframes select-flash { 0% { box-shadow: inset 0 0 0 2px var(--sc), 0 0 0 0 color-mix(in srgb, var(--sc) 40%, transparent); } 100% { box-shadow: inset 0 0 0 2px var(--sc), 0 0 0 10px transparent; } }
+
+/* Typing: fields glow in on focus and pulse softly while you type. */
+.inp, .gap-inp { transition: box-shadow .22s ease, background .22s ease, transform .15s ease; }
+.inp:focus, .gap-inp:focus { animation: focus-in .35s ease; }
+@keyframes focus-in { from { box-shadow: inset 0 0 0 2px var(--sc), 0 0 0 0 color-mix(in srgb, var(--sc) 30%, transparent); } }
+.typing-pulse { animation: type-pulse .25s ease; }
+@keyframes type-pulse { 50% { transform: scale(1.015); } }
+
+/* Items appear one after another when a page of the test opens. */
+.lesson-body > .item { animation: item-in .45s cubic-bezier(.2, .8, .3, 1) both; }
+.lesson-body > .item:nth-child(2) { animation-delay: .03s; } .lesson-body > .item:nth-child(3) { animation-delay: .06s; }
+.lesson-body > .item:nth-child(4) { animation-delay: .09s; } .lesson-body > .item:nth-child(5) { animation-delay: .12s; }
+.lesson-body > .item:nth-child(6) { animation-delay: .15s; } .lesson-body > .item:nth-child(n+7) { animation-delay: .18s; }
+@keyframes item-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* Off: no task animations, transitions or hover lifts. */
+:root[data-ui="off"] :is(.opt, .seg-btn, .syl, .chip, .inp, .gap-inp, .item, .tick path, .letter, .dot, .lesson-body, .btn, .test-row, .bank-tile, .book-card, .book-cover, .unit-card),
+:root[data-ui="off"] :is(.opt, .btn)::after {
+  animation: none !important; transition: none !important;
+}
+:root[data-ui="off"] .tick.draw path { stroke-dashoffset: 0; }
+:root[data-ui="off"] :is(.opt, .bank-tile, .book-card, .test-row, .btn):hover { transform: none !important; }
+
+/* Размытие off: plain panels instead of glass (backdrop-filter is heavy on weak GPUs). */
+:root[data-blur="off"] * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root[data-blur="off"] :is(.topbar, .sticky-bar, .topnav.tabbar, .consent-box) { background: var(--paper); }
+
+/* Настройки → Анимация и эффекты */
+.anim-list { display: flex; flex-direction: column; gap: 8px; }
+.anim-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--soft); }
+.anim-txt { display: flex; flex-direction: column; min-width: 0; }
+.anim-txt small { color: var(--muted); font-size: .78rem; font-weight: 700; }
+.anim-row .seg { flex: none; }
+.anim-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.theme-panel .anim-row { padding: 8px 10px; }

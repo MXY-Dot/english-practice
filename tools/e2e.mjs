@@ -200,6 +200,7 @@ try {
   await evaluate(`$('#${choiceId} .opt').click();`);
   await sleep(100);
   check(await evaluate(`return !!$('#${choiceId} .opt.selected')`), 'clicked option is highlighted');
+  check(await evaluate(`return !!$('#${choiceId} .opt.selected.just .tick.draw')`), 'picked option plays the tick animation');
   if (hadBlank) check(await evaluate(`return !!$('#${choiceId} .filled') && !$('#${choiceId} .blank')`), 'chosen option fills the blank');
   // Stress item: find the page that has one.
   const stressPage = await evaluate(`
@@ -423,12 +424,64 @@ try {
   check(wordSrc.length === 4 && wordSrc.every((s) => String(s).startsWith('audio/')), 'single words play our own voice clips (' + wordSrc.map((s) => String(s).split('/').pop()).join(', ') + ')');
   check(voiceInfo.covered === voiceInfo.says && voiceInfo.ok,`natural voice files for all listening items (${voiceInfo.covered}/${voiceInfo.says}, ${voiceInfo.files} files)`);
 
+  // Layout: on PC and phone no page scrolls sideways, no text sticks out of the screen
+  // or is cut off by its box. Pages are walked page by page (lesson pages tab by tab).
+  console.log('Layout');
+  const AUDIT = `
+    const bad = [];
+    const name = (el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\\s+/).join('.') : '') + ' «' + (el.textContent || '').trim().slice(0, 30) + '»';
+    if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('page is wider than the screen: ' + document.documentElement.scrollWidth + ' > ' + innerWidth);
+    for (const el of document.querySelectorAll('#app *, .sheet *')) {
+      if (el.closest('svg') || el.matches('input, textarea, select, option, br')) continue;
+      if (!el.getClientRects().length) continue;
+      if (el.closest('.table-wrap, .page-tabs, .ap-track, .ab-track, .vn-live, .unit-links, [data-scroll]')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.position === 'fixed') continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (hasText && (r.right > innerWidth + 1 || r.left < -1)) bad.push(name(el) + ' goes off the screen');
+      if (hasText && /hidden|clip/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 2) bad.push(name(el) + ' text is cut off');
+    }
+    return [...new Set(bad)].slice(0, 12);`;
+  const pages = ['#/', '#/book/ef4-elementary', '#/test/1A', '#/words', '#/words/1A', '#/grammar', '#/grammar/4C', '#/sounds', '#/settings'];
+  for (const [label, w, hgt, mobile] of [['PC', 1280, 900, false], ['phone', 390, 844, true]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: hgt, deviceScaleFactor: mobile ? 2 : 1, mobile });
+    const problems = [];
+    for (const p of pages) {
+      await go(p);
+      await sleep(300);
+      const tabs = p.startsWith('#/test/') ? await evaluate(`return $$('.ptab').length`) : 0;
+      for (let t = 0; t <= Math.max(0, tabs - 1); t++) {
+        if (tabs) { await evaluate(`$$('.ptab')[${t}].click();`); await sleep(200); }
+        for (const b of await evaluate(AUDIT)) problems.push(p + (tabs ? ' tab ' + (t + 1) : '') + ': ' + b);
+      }
+    }
+    // The rule window over a test.
+    await go('#/test/4C');
+    await evaluate(`$('.rule-btn').click();`);
+    await sleep(900);
+    for (const b of await evaluate(AUDIT)) problems.push('rule window: ' + b);
+    await shot(label === 'PC' ? '10-rule-window' : '10m-rule-window', w, hgt, mobile);
+    await evaluate(`document.querySelector('#gb-sheet')?.close();`);
+    if (problems.length) console.log('    ' + problems.join('\n    '));
+    check(problems.length === 0, `layout on ${label}: nothing off screen or cut off (${problems.length} problems)`);
+  }
+  await resetView();
+
   console.log('Themes');
   check(await evaluate(`return ['winter','spring','summer','autumn'].includes(document.documentElement.dataset.season)`), 'auto season is applied');
   check(await evaluate(`return !$('.topbar .theme-btn') && !$('.topbar .install-btn') && !$('.topbar .who-name')`), 'header has only the logo and sections');
   await go('#/settings');
   check(await evaluate(`return !!$('.theme-settings') && !!$('.set-profile') && !!$('.app-sheet') && !!btnByText('Выйти')`), 'settings page: profile, appearance, app, log out');
   await shot('09-settings');
+  // Effects: "Слабое устройство" turns everything off, "Включить всё" back on.
+  await evaluate(`btnByText('Слабое устройство').click();`);
+  await sleep(250);
+  check(await evaluate(`const d = document.documentElement.dataset; return d.fx === 'off' && d.deco === 'off' && d.ui === 'off' && d.blur === 'off' && !document.getElementById('season-fx')`), 'weak device: all effects off');
+  await evaluate(`btnByText('Включить всё').click();`);
+  await sleep(250);
+  check(await evaluate(`const d = document.documentElement.dataset; return d.fx === 'on' && d.deco === 'on' && d.ui === 'on' && d.blur === 'on'`), 'all effects back on');
   for (const season of ['winter', 'spring', 'summer', 'autumn', 'newyear']) {
     for (const time of ['day', 'night']) {
       await evaluate(`

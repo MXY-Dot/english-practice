@@ -211,16 +211,19 @@ export function grammarCard(code) {
   const g = GRAMMAR[code];
   const l = lessonBy(code);
   if (!g) return h('p', { class: 'muted' }, 'Для этого урока справки пока нет.');
+  // Blocks: rules (numbered cards) → table → examples → tip.
+  const block = (label, ...body) => h('section', { class: 'gb-block' }, h('div', { class: 'tp-label' }, label), ...body);
   return h('article', { class: 'gb-card', style: { '--uc': l?.unit.color } },
     h('div', { class: 'gb-head' }, h('span', { class: 'gb-code' }, code), h('h2', { lang: 'en' }, g.title)),
-    h('ul', { class: 'gb-rules' }, g.rules.map((r) => h('li', null, rich(r)))),
-    g.table ? h('div', { class: 'table-wrap' }, h('table', { class: 'gb-table' },
+    block('Правило', h('ol', { class: 'gb-rules' }, g.rules.map((r, i) =>
+      h('li', { class: 'gb-rule' }, h('span', { class: 'gb-n' }, i + 1), h('div', { class: 'gb-rule-text' }, rich(r)))))),
+    g.table ? block('Таблица', h('div', { class: 'table-wrap gb-table-wrap' }, h('table', { class: 'gb-table' },
       h('thead', null, h('tr', null, g.table[0].map((c) => h('th', null, c)))),
-      h('tbody', null, g.table.slice(1).map((row) => h('tr', null, row.map((c) => h('td', null, c)))))))
+      h('tbody', null, g.table.slice(1).map((row) => h('tr', null, row.map((c) => h('td', null, c))))))))
       : null,
-    h('div', { class: 'gb-examples' }, h('div', { class: 'tp-label' }, 'Примеры'),
-      g.examples.map(([en, ru]) => h('div', { class: 'gb-ex' }, sayBtn(en), h('div', null, h('b', { lang: 'en' }, en), h('small', null, ru))))),
-    g.tip ? h('div', { class: 'gb-tip' }, '💡 ', rich(g.tip)) : null);
+    block('Примеры', h('div', { class: 'gb-examples' },
+      g.examples.map(([en, ru]) => h('div', { class: 'gb-ex' }, sayBtn(en), h('div', null, h('b', { lang: 'en' }, en), h('small', null, ru)))))),
+    g.tip ? h('div', { class: 'gb-tip' }, h('span', { class: 'gb-tip-ico', 'aria-hidden': 'true' }, '💡'), h('div', null, h('div', { class: 'gb-tip-title' }, 'Обратите внимание'), h('div', null, rich(g.tip)))) : null);
 }
 
 export function grammarList(shell) {

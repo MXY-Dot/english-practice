@@ -489,17 +489,41 @@ function passage(title, text, extra) {
 
 // ---------- renderers per type ----------
 
+// Click-based cards re-render on every change. "justPicked" marks the one control
+// the user has just chosen, so only it plays the pick animation (css: .just, .tick.draw).
+let justPicked = '';
+const pick = (key, fn) => () => {
+  justPicked = key;
+  fn();
+  setTimeout(() => { if (justPicked === key) justPicked = ''; }, 800);
+};
+const isJust = (key) => justPicked === key;
+const SVG = 'http://www.w3.org/2000/svg';
+// A check mark that draws itself when `draw` is true.
+function tick(draw) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'tick' + (draw ? ' draw' : ''));
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG, 'path');
+  p.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
+  svg.append(p);
+  return svg;
+}
+
 const RENDER = {
   choice(item, ans, set, editable, id, reveal) {
     const correct = reveal ? item.answer : null;
     return h('div', { class: 'options' + (item.options.some((o) => o.length > 28) ? ' stacked' : '') },
       item.options.map((opt, i) => {
         const cls = ['opt'];
+        const key = id + ':' + i;
         if (ans === i) cls.push('selected');
+        if (ans === i && isJust(key)) cls.push('just');
         if (correct != null && ans === i) cls.push(i === correct ? 'right' : 'wrong');
         return h('div', { class: 'opt-wrap' },
-          h('button', { type: 'button', class: cls.join(' '), disabled: !editable, onclick: () => set(i) },
-            h('span', { class: 'letter' }, ans === i ? '✓' : LETTERS[i]), opt),
+          h('button', { type: 'button', class: cls.join(' '), disabled: !editable, onclick: pick(key, () => set(i)) },
+            h('span', { class: 'letter' }, ans === i ? tick(isJust(key)) : LETTERS[i]), opt),
           item.sayOptions ? sayBtn(opt) : null);
       }));
   },
@@ -546,13 +570,13 @@ const RENDER = {
     return h('div', { class: 'order' },
       h('div', { class: 'order-line' }, chosen.length
         ? chosen.map((wi, pos) => h('button', {
-          type: 'button', class: 'chip on', disabled: !editable,
+          type: 'button', class: 'chip on' + (isJust(id + ':w' + wi) ? ' just' : ''), disabled: !editable,
           onclick: () => { chosen.splice(pos, 1); set(chosen.slice()); },
         }, item.words[wi]))
         : h('span', { class: 'muted small' }, editable ? 'Нажимайте на слова по порядку' : '—')),
       h('div', { class: 'order-bank' }, pool.filter((wi) => !chosen.includes(wi)).map((wi) => h('button', {
         type: 'button', class: 'chip', disabled: !editable,
-        onclick: () => { chosen.push(wi); set(chosen.slice()); },
+        onclick: pick(id + ':w' + wi, () => { chosen.push(wi); set(chosen.slice()); }),
       }, item.words[wi]))));
   },
 
@@ -565,6 +589,9 @@ const RENDER = {
         onchange: (e) => {
           vals[i] = e.target.value === '' ? null : Number(e.target.value);
           e.target.classList.toggle('chosen', vals[i] != null);
+          e.target.classList.remove('just');
+          void e.target.offsetWidth; // restart the animation
+          e.target.classList.add('just');
           set(vals.slice());
         },
       },
@@ -583,10 +610,12 @@ const RENDER = {
     item.statements.forEach(([s, truth], i) => {
       const mk = (v, t) => {
         const cls = ['seg-btn'];
+        const key = id + ':' + i + ':' + v;
         if (vals[i] === v) cls.push('active');
+        if (vals[i] === v && isJust(key)) cls.push('just');
         if (reveal && vals[i] === v) cls.push(v === truth ? 'right' : 'wrong');
         return h('button', { type: 'button', class: cls.join(' '), disabled: !editable,
-          onclick: () => { vals[i] = v; set(vals.slice()); } }, t);
+          onclick: pick(key, () => { vals[i] = v; set(vals.slice()); }) }, t);
       };
       box.append(h('div', { class: 'tf-row' }, h('span', { class: 'letter' }, i + 1), h('span', { class: 'tf-s' }, s),
         h('div', { class: 'seg' }, mk(true, 'True'), mk(false, 'False'))));
@@ -602,9 +631,11 @@ const RENDER = {
     return h('div', { class: 'stress' },
       h('div', { class: 'syllables' }, item.word.map((syl, i) => {
         const cls = ['syl'];
+        const key = id + ':' + i;
         if (ans === i) cls.push('selected');
+        if (ans === i && isJust(key)) cls.push('just');
         if (reveal && ans === i) cls.push(i === item.answer ? 'right' : 'wrong');
-        return h('button', { type: 'button', class: cls.join(' '), disabled: !editable, onclick: () => set(i) },
+        return h('button', { type: 'button', class: cls.join(' '), disabled: !editable, onclick: pick(key, () => set(i)) },
           ans === i ? h('span', { class: 'dot' }, '●') : null, syl);
       })),
       sayBtn(word), ipa);
@@ -618,10 +649,12 @@ const RENDER = {
         h('div', { class: 'rq-q' }, h('span', { class: 'letter' }, qi + 1), rich(q.q)),
         h('div', { class: 'options' }, q.options.map((o, oi) => {
           const cls = ['opt'];
+          const key = id + ':' + qi + ':' + oi;
           if (vals[qi] === oi) cls.push('selected');
+          if (vals[qi] === oi && isJust(key)) cls.push('just');
           if (reveal && vals[qi] === oi) cls.push(oi === q.answer ? 'right' : 'wrong');
           return h('button', { type: 'button', class: cls.join(' '), disabled: !editable,
-            onclick: () => { vals[qi] = oi; set(vals.slice()); } }, h('span', { class: 'letter' }, vals[qi] === oi ? '✓' : LETTERS[oi]), o);
+            onclick: pick(key, () => { vals[qi] = oi; set(vals.slice()); }) }, h('span', { class: 'letter' }, vals[qi] === oi ? tick(isJust(key)) : LETTERS[oi]), o);
         })))));
   },
 
@@ -658,3 +691,15 @@ const RENDER = {
     return wrap;
   },
 };
+
+// Typing in a short answer field: a soft pulse on each change (css .typing-pulse;
+// switched off with «Анимация заданий» in Настройки).
+if (typeof document !== 'undefined') {
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!t.matches?.('.item .gap-inp, .item input.inp')) return;
+    t.classList.remove('typing-pulse');
+    void t.offsetWidth; // restart the animation
+    t.classList.add('typing-pulse');
+  });
+}

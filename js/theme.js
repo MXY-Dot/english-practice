@@ -4,7 +4,11 @@
 import { h } from './ui.js';
 
 const KEY = 'efp_theme';
-const DEFAULTS = { season: 'auto', time: 'auto', fx: true };
+// fx = falling snow / petals / leaves; deco = card decorations, icicles, the tree;
+// ui = task animations (tick, choice, typing, items appearing); blur = glass blur.
+// Each can be turned off on a slow device (Настройки → Оформление).
+const DEFAULTS = { season: 'auto', time: 'auto', fx: true, deco: true, ui: true, blur: true };
+const ANIM_KEYS = ['fx', 'deco', 'ui', 'blur'];
 
 export const SEASONS = {
   winter: { label: 'Зима', icon: '❄️', particles: ['❄', '❅', '❆', '•'] },
@@ -37,11 +41,16 @@ export function seasonFor(date = new Date()) {
 
 export const isNightNow = (date = new Date()) => date.getHours() < 7 || date.getHours() >= 19;
 
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function resolved(s = loadSettings()) {
   return {
     season: s.season === 'auto' ? seasonFor() : s.season,
     night: s.time === 'auto' ? isNightNow() : s.time === 'night',
-    fx: s.fx && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    fx: s.fx && !reducedMotion(),
+    deco: s.deco && !reducedMotion(),
+    ui: s.ui && !reducedMotion(),
+    blur: s.blur,
   };
 }
 
@@ -54,9 +63,12 @@ export function applyTheme() {
   root.style.colorScheme = r.night ? 'dark' : 'light';
   // Card and interface decorations (css: "seasonal cards") only animate when fx is on.
   root.dataset.fx = r.fx ? 'on' : 'off';
+  root.dataset.deco = r.deco ? 'on' : 'off';
+  root.dataset.ui = r.ui ? 'on' : 'off';
+  root.dataset.blur = r.blur ? 'on' : 'off';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#ffffff';
-  const key = `${r.season}|${r.night}|${r.fx}`;
+  const key = `${r.season}|${r.night}|${r.fx}|${r.deco}`;
   if (key !== fxKey) { fxKey = key; drawParticles(r); drawTree(r); }
 }
 
@@ -77,9 +89,9 @@ const TREE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 130" 
   <path class="t-star" d="M50 2 L54 11 L64 12 L56.5 18.5 L59 28 L50 23 L41 28 L43.5 18.5 L36 12 L46 11 Z" fill="#ffd23f"/>
 </svg>`;
 
-function drawTree({ season }) {
+function drawTree({ season, deco }) {
   document.getElementById('season-tree')?.remove();
-  if (season !== 'newyear') return;
+  if (season !== 'newyear' || !deco) return;
   const svg = new DOMParser().parseFromString(TREE_SVG, 'image/svg+xml').documentElement;
   let mode = 0;
   const tree = h('button', { id: 'season-tree', type: 'button', title: 'С Новым годом!', 'aria-label': 'Новогодняя ёлка', onclick: () => {
@@ -188,8 +200,19 @@ function themeControls(redraw) {
     h('div', { class: 'tp-label' }, 'Время суток'),
     seg([['auto', 'Авто'], ['day', '☀️ День'], ['night', '🌙 Ночь']], s.time, (v) => set({ time: v })),
     s.time === 'auto' ? h('div', { class: 'tp-hint' }, 'Ночная тема с 19:00 до 7:00. Сейчас: ', r.night ? 'ночь' : 'день') : null,
-    h('div', { class: 'tp-label' }, 'Анимация'),
-    seg([[true, 'Включена'], [false, 'Выключена']], s.fx, (v) => set({ fx: v })),
+    h('div', { class: 'tp-label' }, 'Анимация и эффекты'),
+    h('div', { class: 'anim-list' }, [
+      ['fx', 'Фон', 'Снег, лепестки, листья'],
+      ['deco', 'Украшения', 'Снег на карточках, иней, ёлка'],
+      ['ui', 'Анимация заданий', 'Галочки, выбор ответа, ввод текста'],
+      ['blur', 'Размытие фона', 'Эффект стекла у панелей'],
+    ].map(([k, label, hint]) => h('div', { class: 'anim-row' },
+      h('div', { class: 'anim-txt' }, h('b', null, label), h('small', null, hint)),
+      seg([[true, 'Вкл'], [false, 'Выкл']], s[k], (v) => set({ [k]: v }))))),
+    h('div', { class: 'anim-actions' },
+      h('button', { type: 'button', class: 'btn soft small', onclick: () => set(Object.fromEntries(ANIM_KEYS.map((k) => [k, false]))) }, 'Слабое устройство — выключить всё'),
+      h('button', { type: 'button', class: 'btn ghost small', onclick: () => set(Object.fromEntries(ANIM_KEYS.map((k) => [k, true]))) }, 'Включить всё')),
+    reducedMotion() ? h('div', { class: 'tp-hint' }, 'В системе включено «Уменьшить движение», поэтому анимация выключена.') : null,
   ].filter(Boolean);
 }
 
