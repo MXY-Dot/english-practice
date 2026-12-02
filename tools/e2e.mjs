@@ -315,12 +315,11 @@ try {
 
   console.log('Teacher');
   await login('Teacher', 'teacher', 'teach123');
-  check(await evaluate(`return $$('.topbar .nav-link').map(a => a.textContent).join(',')`) === 'Книги,Кабинет,Настройки', 'teacher nav: Книги, Кабинет, Настройки');
-  check(await evaluate(`return $$('.book-card[href]').length >= 1 && $('.book-card.soon').textContent.trim() === 'СкороСкоро'`), 'teacher sees the books; next book says "Скоро"');
-  await evaluate(`$('.book-card[href]').click();`);
-  await sleep(500);
-  check(await evaluate(`return $$('.unit-card').length === 12 && !$('.bank-tiles') && !$('.hero-stats') && $('.test-row').getAttribute('href').startsWith('#/preview/')`), 'teacher book page: only the topics, lessons open with answers');
-  await shot('05b-teacher-book');
+  check(await evaluate(`return $$('.topbar .nav-link').map(a => a.textContent).join(',')`) === 'Кабинет,Настройки', 'teacher nav: Кабинет, Настройки');
+  check(await evaluate(`return location.hash === '#/cabinet' && !!$('.journal')`), 'teacher starts in the cabinet');
+  check(await evaluate(`return !!$('#page-progress') && !!$('#page-busy') && !$('#page-busy').classList.contains('show') && $('#page-progress').className === 'done'`), 'page loader ran and finished');
+  await go('#/book/ef4-elementary');
+  check(await evaluate(`return location.hash === '#/cabinet' && !$('.book-card')`), 'teacher has no books pages');
   await go('#/words');
   check(await evaluate(`return !$('.fc-card') && !$('.bank-tiles')`), 'teacher cannot open Words');
   await go('#/cabinet');
@@ -333,6 +332,12 @@ try {
   check(await evaluate(`return $$('.queue-row').length`) === 1, 'after adding: teacher sees 1 work to check');
   check(await evaluate(`return $$('.add-students .pick-row').length`) === 0, 'student is no longer offered');
   await shot('05-teacher-home');
+  check(await evaluate(`return $$('.journal .j-pill.book').length >= 1 && !!$('.journal .j-pill.soon') && $$('.journal .j-pill.unit').length === 12`), 'journal: choose a book, then a topic');
+  await evaluate(`$$('.journal .j-pill.unit')[3].click();`);
+  await sleep(200);
+  check(await evaluate(`return $$('.journal .jfull thead th').length === 4 && $('.journal .jl-key').getAttribute('href') === '#/preview/4A' && $$('.journal .jcell').length >= 3`), 'journal topic U4: lessons 4A–4C with links to answers');
+  await shot('05b-teacher-journal-unit');
+  await evaluate(`$('.journal .j-pill:not(.unit):not(.book):not(.soon)').click();`);
 
   // A second teacher must not see this student or their work.
   await logout();

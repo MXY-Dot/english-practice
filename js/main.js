@@ -2,7 +2,7 @@ import { CONFIG } from './config.js';
 import { createStore, TEST_ACCOUNTS, isTestMode } from './store.js';
 import { UNITS } from '../data/units/index.js';
 import { buildTest, allTests, PAGE_SIZE, TEST_SIZE } from './content.js';
-import { h, clear, toast, fmtDate, debounce, ask as askBox } from './ui.js';
+import { h, clear, toast, fmtDate, debounce, ask as askBox, pageLoading } from './ui.js';
 import { renderItem, voiceNote, audioPill } from './tasks.js';
 import { scoreUnit, suggestGrade, isAnswered } from './grading.js';
 import { stopSpeaking } from './audio.js';
@@ -83,7 +83,13 @@ async function boot() {
 
 const go = (path) => (location.hash = '#' + path);
 
+// Every page change runs with the loader (bar at the top, "Загрузка…" if it is slow).
 async function route() {
+  const stop = pageLoading();
+  try { await renderRoute(); } finally { stop(); }
+}
+
+async function renderRoute() {
   stopSpeaking();
   if (pendingSave) await pendingSave.flush();
   const parts = (location.hash.slice(1) || '/').split('/').filter(Boolean).map(decodeURIComponent);
@@ -94,16 +100,15 @@ async function route() {
   if (parts[0] === 'login') return go('/');
   try {
     if (user.role === 'teacher') {
-      // A teacher: books → a book's topics (lessons with answers), and the cabinet
-      // (students, work to check, journal). No words, grammar or sounds pages.
+      // A teacher has only the cabinet (students, work to check, the journal where a book
+      // and a topic are chosen) and settings. No books, words, grammar or sounds pages.
       setTeacherGender(user.gender);
       if (parts[0] === 'review' && parts[1]) return await reviewView(parts[1]);
       if (parts[0] === 'student' && parts[1]) return await studentProgressView(parts[1]);
       if (parts[0] === 'preview' && parts[1]) return await previewView(parts[1]);
-      if (parts[0] === 'cabinet') return await teacherHome();
       if (parts[0] === 'settings') return settingsView();
-      if (parts[0] === 'book' && parts[1]) return await bookView(parts[1]);
-      return await libraryView();
+      if (parts[0] !== 'cabinet') return go('/cabinet');
+      return await teacherHome();
     }
     // Reference pages: for students only.
     if (['words', 'grammar', 'sounds'].includes(parts[0])) {
@@ -133,7 +138,6 @@ const NAV = {
     ['settings', 'settings', 'Настройки'],
   ],
   teacher: [
-    ['', 'library', 'Книги'],
     ['cabinet', 'graduation-cap', 'Кабинет'],
     ['settings', 'settings', 'Настройки'],
   ],
@@ -711,19 +715,7 @@ async function teacherHome() {
     }))
     : h('p', { class: 'muted' }, 'Новых работ на проверку нет. ☕');
 
-  const cell = (st, l) => {
-    const s = byKey[st.id + ':' + l.code];
-    if (!s) return h('span', { class: 'mini st-none', title: l.code }, '·');
-    const txt = s.status === 'graded' ? String(s.grade ?? '✓') : STATUS[s.status].icon;
-    return h('a', { class: 'mini ' + STATUS[s.status].c, href: '#/review/' + s.id, title: `${l.code}: ${STATUS[s.status].t}` }, txt);
-  };
-  const matrix = students.length
-    ? h('div', { class: 'table-wrap' }, h('table', { class: 'matrix' },
-      h('thead', null, h('tr', null, h('th', null, 'Ученик'), UNITS.map((u) => h('th', { style: { '--uc': u.color } }, 'U' + u.unit)))),
-      h('tbody', null, students.map((st) => h('tr', null,
-        h('td', null, h('a', { href: '#/student/' + st.id }, st.name)),
-        UNITS.map((u) => h('td', null, h('div', { class: 'minis' }, u.lessons.map((l) => cell(st, l))))))))))
-    : h('p', { class: 'muted' }, 'Добавьте учеников в блоке «Мои ученики», и здесь появятся их оценки.');
+  const journal = journalBlock(students, byKey);
 
   // "My students": the teacher picks students who registered and have no teacher yet.
   const run = async (fn, okMsg) => {
@@ -763,8 +755,78 @@ async function teacherHome() {
     h('div', { class: 'hero' }, h('div', null, h('h1', null, 'Кабинет ' + roleWord('teacher', user.gender, 'gen')), h('p', { class: 'muted' }, 'Добавляйте учеников, проверяйте их работы, исправляйте ошибки и оставляйте комментарии.'))),
     myStudents,
     h('section', { class: 'card' }, h('h2', null, 'На проверку ', h('span', { class: 'count' }, toCheck.length)), queue),
-    h('section', { class: 'card' }, h('h2', null, 'Журнал'),
-      h('p', { class: 'muted small' }, 'В каждой клетке три урока (A, B, C). Цифра — оценка, «!» — ждёт проверки, «…» — ученик делает, «↺» — на доработке.'), matrix));
+    journal);
+}
+
+// The journal: the teacher picks a book, then a topic (unit). "Все темы" shows every unit
+// with three small cells (A, B, C); one unit shows its lessons in full, with a link to the
+// lesson with answers. The choice is kept for the session.
+function journalBlock(students, byKey) {
+  let pick = {};
+  try { pick = JSON.parse(sessionStorage.getItem('journal') || '{}'); } catch {}
+  let book = bookById(pick.book) || BOOKS[0];
+  let unitNo = book.units.some((u) => u.unit === pick.unit) ? pick.unit : null;
+  const save = () => { try { sessionStorage.setItem('journal', JSON.stringify({ book: book.id, unit: unitNo })); } catch {} };
+  const sec = h('section', { class: 'card journal' });
+
+  const mini = (st, l) => {
+    const s = byKey[st.id + ':' + l.code];
+    if (!s) return h('span', { class: 'mini st-none', title: l.code + ': не начат' }, '·');
+    const txt = s.status === 'graded' ? String(s.grade ?? '✓') : STATUS[s.status].icon;
+    return h('a', { class: 'mini ' + STATUS[s.status].c, href: '#/review/' + s.id, title: `${l.code}: ${STATUS[s.status].t}` }, txt);
+  };
+  const full = (st, l) => {
+    const s = byKey[st.id + ':' + l.code];
+    if (!s) return h('span', { class: 'jcell st-none' }, 'Не начат');
+    const grade = s.status === 'graded' && s.grade != null;
+    return h('a', { class: 'jcell ' + STATUS[s.status].c + (grade ? ' has-grade' : ''), href: '#/review/' + s.id, title: STATUS[s.status].t },
+      grade ? h('b', null, s.grade) : null, STATUS[s.status].t);
+  };
+
+  function draw() {
+    save();
+    const unit = book.units.find((u) => u.unit === unitNo) || null;
+    const books = h('div', { class: 'j-pills', role: 'tablist', 'aria-label': 'Книга' },
+      BOOKS.map((b) => h('button', { type: 'button', class: 'j-pill book' + (b === book ? ' active' : ''), role: 'tab', 'aria-selected': String(b === book),
+        style: { '--uc': b.color }, onclick: () => { book = b; unitNo = null; draw(); } },
+        icon('library'), h('span', null, b.series + ' ' + b.level))),
+      h('span', { class: 'j-pill soon', 'aria-disabled': 'true' }, 'Скоро'));
+    const units = h('div', { class: 'j-pills units', role: 'tablist', 'aria-label': 'Тема' },
+      h('button', { type: 'button', class: 'j-pill' + (!unit ? ' active' : ''), onclick: () => { unitNo = null; draw(); } }, 'Все темы'),
+      book.units.map((u) => h('button', { type: 'button', class: 'j-pill unit' + (unit === u ? ' active' : ''), title: u.title,
+        style: { '--uc': u.color }, onclick: () => { unitNo = u.unit; draw(); } }, 'U' + u.unit)));
+
+    let table;
+    if (!students.length) table = h('p', { class: 'muted' }, 'Добавьте учеников в блоке «Мои ученики», и здесь появятся их оценки.');
+    else if (!unit) {
+      table = h('div', { class: 'table-wrap' }, h('table', { class: 'matrix' },
+        h('thead', null, h('tr', null, h('th', null, 'Ученик'), book.units.map((u) => h('th', { style: { '--uc': u.color } },
+          h('button', { type: 'button', class: 'th-btn', title: u.title, onclick: () => { unitNo = u.unit; draw(); } }, 'U' + u.unit))))),
+        h('tbody', null, students.map((st) => h('tr', null,
+          h('td', null, h('a', { href: '#/student/' + st.id }, st.name)),
+          book.units.map((u) => h('td', null, h('div', { class: 'minis' }, u.lessons.map((l) => mini(st, l))))))))));
+    } else {
+      table = h('div', { class: 'table-wrap' }, h('table', { class: 'matrix jfull', style: { '--uc': unit.color } },
+        h('thead', null, h('tr', null, h('th', null, 'Ученик'), unit.lessons.map((l) => h('th', null,
+          h('div', { class: 'jl-code' }, l.code),
+          h('div', { class: 'jl-title' }, l.title),
+          h('a', { class: 'jl-key', href: '#/preview/' + l.code }, icon('book-open'), 'Ответы'))))),
+        h('tbody', null, students.map((st) => h('tr', null,
+          h('td', null, h('a', { href: '#/student/' + st.id }, st.name)),
+          unit.lessons.map((l) => h('td', null, full(st, l))))))));
+    }
+
+    sec.replaceChildren(
+      h('h2', null, 'Журнал'),
+      h('div', { class: 'j-step' }, h('span', { class: 'j-label' }, '1. Книга'), books),
+      h('div', { class: 'j-step' }, h('span', { class: 'j-label' }, '2. Тема'), units),
+      unit
+        ? h('div', { class: 'j-unit', style: { '--uc': unit.color } }, h('b', null, 'Unit ' + unit.unit + '. ' + unit.title), unit.topics ? h('span', { class: 'muted small' }, unit.topics) : null)
+        : h('p', { class: 'muted small' }, 'В каждой клетке три урока (A, B, C). Цифра — оценка, «!» — ждёт проверки, «…» — ученик делает, «↺» — на доработке. Нажмите на тему, чтобы открыть её уроки.'),
+      table);
+  }
+  draw();
+  return sec;
 }
 
 async function studentProgressView(studentId) {
@@ -784,7 +846,7 @@ async function previewView(code) {
   const entries = buildTest(test);
   const ctx = { mode: 'review', status: 'graded', showKey: true, answers: {}, review: {}, onAnswer() {}, onReview() {} };
   shell(
-    testHeader(test, [h('span', { class: 'chip-st st-none' }, 'Просмотр с ответами')]),
+    testHeader(test, [h('span', { class: 'chip-st st-none' }, 'Просмотр с ответами')], '#/cabinet'),
     paged(test, entries, (e) => {
       const card = renderItem(e, ctx);
       card.querySelector('.review-ctl')?.remove();

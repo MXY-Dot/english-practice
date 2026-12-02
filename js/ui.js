@@ -116,3 +116,33 @@ export function ask({ title = 'Подтвердите', text = '', ok = 'OK', ca
     dlg.querySelector('.ask-ok').focus();
   });
 }
+
+// Loader between pages: a thin bar at the top that runs while a page loads, and a small
+// "Загрузка…" pill in the middle if loading takes longer than a moment.
+// const stop = pageLoading(); … stop();
+let loadSeq = 0;
+export function pageLoading() {
+  const seq = ++loadSeq;
+  let bar = document.getElementById('page-progress');
+  if (!bar) {
+    bar = h('div', { id: 'page-progress', 'aria-hidden': 'true' }, h('i'));
+    document.body.append(bar);
+  }
+  let pill = document.getElementById('page-busy');
+  if (!pill) {
+    pill = h('div', { id: 'page-busy', role: 'status' }, h('span', { class: 'pb-spin', 'aria-hidden': 'true' }), 'Загрузка…');
+    document.body.append(pill);
+  }
+  bar.className = '';
+  void bar.offsetWidth; // restart the run
+  bar.className = 'run';
+  const slow = setTimeout(() => { if (seq === loadSeq) pill.classList.add('show'); }, 350);
+  return () => {
+    clearTimeout(slow);
+    if (seq !== loadSeq) return; // a newer page is already loading
+    bar.className = 'done';
+    pill.classList.remove('show');
+    const main = document.querySelector('main.page');
+    if (main) main.classList.add('page-in');
+  };
+}

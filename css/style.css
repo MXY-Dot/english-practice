@@ -931,6 +931,58 @@ button.chip:disabled { cursor: default; color: var(--ink); }
   .gb-table th, .gb-table td { padding: 7px 6px; }
 }
 
+/* ---------- loader between pages (pageLoading() in ui.js) ---------- */
+#page-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 300; pointer-events: none; opacity: 0; }
+#page-progress i {
+  display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #ff7ad9));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+#page-progress.run { opacity: 1; }
+#page-progress.run i { animation: pp-run 2.4s cubic-bezier(.1, .7, .2, 1) forwards; }
+#page-progress.done { opacity: 0; transition: opacity .35s ease .2s; }
+#page-progress.done i { transform: scaleX(1); transition: transform .2s ease; }
+@keyframes pp-run { 0% { transform: scaleX(0); } 30% { transform: scaleX(.45); } 100% { transform: scaleX(.85); } }
+#page-busy {
+  position: fixed; left: 50%; top: 50%; z-index: 300; display: flex; align-items: center; gap: 10px;
+  padding: 12px 18px; border-radius: 99px; background: var(--paper); color: var(--ink); font-weight: 800; box-shadow: var(--shadow-hover);
+  opacity: 0; transform: translate(-50%, -50%) scale(.9); pointer-events: none; transition: opacity .2s ease, transform .2s ease;
+}
+#page-busy.show { opacity: 1; transform: translate(-50%, -50%); }
+.pb-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: pb-spin .7s linear infinite; }
+@keyframes pb-spin { to { transform: rotate(360deg); } }
+/* The new page fades in softly (opacity only: a transform would move the fixed bars inside). */
+main.page.page-in { animation: page-in .28s ease both; }
+@keyframes page-in { from { opacity: 0; } }
+:root[data-ui="off"] main.page.page-in { animation: none; }
+:root[data-ui="off"] #page-progress.run i { animation-duration: .01s; }
+
+/* ---------- teacher journal: book → topic ---------- */
+.j-step { display: flex; align-items: center; gap: 12px; margin: 10px 0; flex-wrap: wrap; }
+.j-label { font-size: .78rem; font-weight: 900; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); min-width: 64px; }
+.j-pills { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.j-pill {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; cursor: pointer; font: inherit; font-weight: 800; font-size: .9rem;
+  padding: 8px 14px; border-radius: 99px; background: var(--soft); color: var(--ink); white-space: nowrap;
+  transition: background .15s ease, color .15s ease;
+}
+.j-pill svg { width: 16px; height: 16px; }
+.j-pill.unit { color: var(--uc); min-width: 48px; justify-content: center; }
+.j-pill:hover:not(.active):not(.soon) { background: color-mix(in srgb, var(--uc, var(--accent)) 14%, var(--soft)); }
+.j-pill.active { background: var(--uc, var(--accent)); color: #fff; }
+.j-pill.soon { cursor: default; color: var(--muted); background: none; border: 1.5px dashed var(--line); padding: 6.5px 14px; }
+.j-unit { margin: 14px 0 8px; padding: 10px 14px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--uc) 12%, transparent); border-left: 4px solid var(--uc); display: flex; flex-direction: column; gap: 2px; }
+.th-btn { border: 0; background: none; font: inherit; font-weight: 900; color: var(--uc); cursor: pointer; padding: 4px 8px; border-radius: 8px; }
+.th-btn:hover { background: color-mix(in srgb, var(--uc) 14%, transparent); }
+.matrix.jfull th { vertical-align: top; min-width: 150px; }
+.jl-code { color: var(--uc); font-size: 1.05rem; }
+.jl-title { color: var(--ink); font-weight: 700; font-size: .82rem; margin: 2px 0 6px; line-height: 1.3; }
+.jl-key { display: inline-flex; align-items: center; gap: 4px; font-size: .78rem; font-weight: 800; color: var(--accent); text-decoration: none; }
+.jl-key svg { width: 14px; height: 14px; }
+.jcell { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 12px; font-weight: 800; font-size: .82rem; text-decoration: none; white-space: nowrap; }
+.jcell b { font-size: 1.1rem; }
+@media (max-width: 640px) { .j-step { flex-direction: column; align-items: stretch; gap: 6px; } }
+
 /* ---------- confirm popup (ask() in ui.js) ---------- */
 .ask {
   border: 0; padding: 26px 24px 20px; width: min(420px, calc(100% - 32px)); border-radius: 26px; text-align: center;
