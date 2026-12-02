@@ -1,19 +1,28 @@
 {
+  "id": "./",
   "name": "Elementary Practice",
   "short_name": "English",
-  "description": "Задания по английскому для ученика и учителя: 36 уроков, 1800 заданий",
+  "description": "Задания по английскому для ученика и учителя: 36 уроков, 1800 заданий, карточки со словами, грамматика и звуки",
   "lang": "ru",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#f6f3ff",
   "theme_color": "#7c5cff",
   "categories": ["education"],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Слова", "short_name": "Слова", "description": "Карточки: повторить слова", "url": "./#/words", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Грамматика", "short_name": "Грамматика", "description": "Правила каждого урока", "url": "./#/grammar", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Звуки", "short_name": "Звуки", "description": "Все звуки английского языка", "url": "./#/sounds", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
   ]
 }

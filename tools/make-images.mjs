@@ -1,6 +1,7 @@
 // Renders the share image and PNG app icons with headless Chrome/Edge.
 //   node tools/make-images.mjs
-// Output: og-image.png (1200×630), icon-192.png, icon-512.png, apple-touch-icon.png (180×180)
+// Output: og-image.png (1200×630), icon-192.png, icon-512.png, apple-touch-icon.png (180×180),
+//         icon-maskable-512.png (Android adaptive icon), logo.png (1024×1024, transparent)
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,8 +28,10 @@ const pending = new Map();
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { pending.get(m.id)?.(m.result); pending.delete(m.id); } };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 
-async function shoot(url, width, height, out) {
+async function shoot(url, width, height, out, { transparent = false } = {}) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  // Transparent PNG: no white page behind the rounded logo.
+  await send('Emulation.setDefaultBackgroundColorOverride', transparent ? { color: { r: 0, g: 0, b: 0, a: 0 } } : {});
   await send('Page.navigate', { url });
   await sleep(1500);
   const { data } = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 } });
@@ -41,10 +44,19 @@ await shoot(pathToFileURL(join(ROOT, 'tools', 'og.html')).href, 1200, 630, 'og-i
 
 // Icons: the SVG icon drawn full-size on a page of the right size.
 const svg = readFileSync(join(ROOT, 'icon.svg'), 'utf8');
-for (const [size, out] of [[192, 'icon-192.png'], [512, 'icon-512.png'], [180, 'apple-touch-icon.png']]) {
+// icon-*.png and logo.png have transparent corners (no background).
+for (const [size, out] of [[192, 'icon-192.png'], [512, 'icon-512.png'], [1024, 'logo.png']]) {
   const html = `<html><body style="margin:0;background:transparent">${svg.replace('<svg ', `<svg width="${size}" height="${size}" `)}</body></html>`;
-  await shoot('data:text/html;base64,' + Buffer.from(html).toString('base64'), size, size, out);
+  await shoot('data:text/html;base64,' + Buffer.from(html).toString('base64'), size, size, out, { transparent: true });
 }
+// iPhone rounds the corners itself and paints transparent pixels black, so this one is full-bleed.
+const square = svg.replace(/ rx="\d+"/, '');
+await shoot('data:text/html;base64,' + Buffer.from(`<html><body style="margin:0">${square.replace('<svg ', '<svg width="180" height="180" ')}</body></html>`).toString('base64'), 180, 180, 'apple-touch-icon.png');
+// Android "maskable" icon: the launcher cuts it to a circle or squircle, so the background
+// fills the whole square and the letters stay inside the central safe zone (80%).
+const maskable = svg.replace(/ rx="\d+"/, '').replace(/font-size="\d+"/, 'font-size="160"').replace(/y="\d+"/, 'y="312"')
+  .replace('<svg ', '<svg width="512" height="512" ');
+await shoot('data:text/html;base64,' + Buffer.from(`<html><body style="margin:0">${maskable}</body></html>`).toString('base64'), 512, 512, 'icon-maskable-512.png');
 ws.close();
 proc.kill();
 process.exit(0);

@@ -8,8 +8,12 @@ import { scoreUnit, suggestGrade, isAnswered } from './grading.js';
 import { stopSpeaking } from './audio.js';
 import { startThemeClock, themeButton } from './theme.js';
 import { roleWord, pastEnd, setTeacherGender, teacherWord, teacherPast } from './words.js';
+import { bankTiles, wordsHome, flashcards, grammarList, grammarLesson, soundsView, openGrammarSheet, hasGrammar, dueCount } from './banks.js';
+import { installButton, registerServiceWorker, appReady } from './pwa.js';
+import { siteFooter, privacyView, consentNote } from './legal.js';
 
 startThemeClock();
+registerServiceWorker();
 
 const app = document.getElementById('app');
 const TESTS = allTests(UNITS);
@@ -59,10 +63,12 @@ async function boot() {
     app.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'card error' },
       h('h2', null, 'Не удалось подключиться к базе данных'), h('p', null, e.message),
       h('p', null, 'Проверьте SUPABASE_URL и SUPABASE_ANON_KEY в js/config.js.'))));
+    appReady();
     return;
   }
   window.addEventListener('hashchange', route);
-  route();
+  await route();
+  appReady();
 }
 
 const go = (path) => (location.hash = '#' + path);
@@ -72,9 +78,15 @@ async function route() {
   if (pendingSave) await pendingSave.flush();
   const parts = (location.hash.slice(1) || '/').split('/').filter(Boolean).map(decodeURIComponent);
   window.scrollTo(0, 0);
+  // The privacy policy is open to everyone, also before logging in.
+  if (parts[0] === 'privacy') return privacyView(shell, { loggedIn: !!user });
   if (!user) return parts[0] === 'login' ? loginView() : go('/login');
   if (parts[0] === 'login') return go('/');
   try {
+    // Reference pages, the same for students and teachers.
+    if (parts[0] === 'words') return parts[1] ? flashcards(shell, user, parts[1]) : wordsHome(shell, user);
+    if (parts[0] === 'grammar') return parts[1] ? grammarLesson(shell, parts[1]) : grammarList(shell);
+    if (parts[0] === 'sounds') return soundsView(shell);
     if (user.role === 'teacher') {
       setTeacherGender(user.gender);
       if (parts[0] === 'review' && parts[1]) return await reviewView(parts[1]);
@@ -90,10 +102,25 @@ async function route() {
   }
 }
 
+// Main sections in the top bar (icons only on a phone).
+function topNav(cls = 'topnav') {
+  const here = (location.hash.slice(2) || '').split('/')[0];
+  const due = user ? dueCount(user) : 0;
+  const link = (path, icon, label, badge) => h('a', { class: 'nav-link' + (here === path || (!path && !['words', 'grammar', 'sounds'].includes(here)) ? ' active' : ''), href: '#/' + path, title: label },
+    h('span', { class: 'nav-ico' }, icon), h('span', { class: 'nav-label' }, label), badge ? h('span', { class: 'nav-badge' }, badge > 99 ? '99+' : badge) : null);
+  return h('nav', { class: cls, 'aria-label': 'Разделы' },
+    link('', '🏠', user?.role === 'teacher' ? 'Кабинет' : 'Уроки'),
+    link('words', '🃏', 'Слова', due),
+    link('grammar', '📘', 'Грамматика'),
+    link('sounds', '🔊', 'Звуки'));
+}
+
 function shell(...content) {
   const header = h('header', { class: 'topbar' },
     h('a', { class: 'brand', href: '#/' }, h('span', { class: 'brand-mark' }, 'EP'), h('span', { class: 'brand-name' }, CONFIG.SITE_TITLE)),
+    user ? topNav() : null,
     h('div', { class: 'who' },
+      installButton(),
       themeButton(),
       user ? [
         h('button', { type: 'button', class: 'role ' + user.role, title: 'Изменить на «' + roleWord(user.role, user.gender === 'f' ? 'm' : 'f') + '»',
@@ -107,7 +134,9 @@ function shell(...content) {
       h('span', null, '🧪 Демо-режим: данные хранятся только в этом браузере. Для работы с разных устройств подключите Supabase (см. README.md).'),
       h('button', { class: 'x', title: 'Скрыть', 'aria-label': 'Скрыть', onclick: (e) => { sessionFlag('hide-demo', true); e.currentTarget.parentElement.remove(); } }, '✕'))
     : null;
-  app.replaceChildren(header, banner || '', h('main', { class: 'page' }, ...content));
+  // On a phone the sections are a bottom tab bar. It lives outside the header: the header's
+  // backdrop-filter would make position: fixed relative to the header instead of the screen.
+  app.replaceChildren(header, banner || '', h('main', { class: 'page' }, ...content, siteFooter()), user ? topNav('topnav tabbar') : '');
 }
 
 // Saves the user's gender (only words on the site change; no work is touched).
@@ -213,7 +242,7 @@ function loginView() {
     const pass = h('input', { class: 'inp', placeholder: 'Пароль (придумайте при первом входе)', type: 'password', autocomplete: 'current-password' });
     body = h('form', { class: 'form', onsubmit: (e) => { e.preventDefault(); store.localLogin(name.value, role, pass.value, gender).then(done, fail); } },
       roleTabs, genderWrap, name, passwordField(pass, { generate: true }), err, h('button', { class: 'btn primary', type: 'submit' }, 'Войти'),
-      h('p', { class: 'muted small' }, 'Демо-режим. При первом входе аккаунт создаётся с этим паролем; потом входите с тем же паролем.'));
+      h('p', { class: 'muted small' }, 'Демо-режим. При первом входе аккаунт создаётся с этим паролем; потом входите с тем же паролем.'), consentNote());
   } else {
     let mode = 'in';
     const name = h('input', { class: 'inp', placeholder: 'Имя и фамилия', autocomplete: 'name', style: { display: 'none' } });
@@ -266,19 +295,20 @@ function loginView() {
           done(u);
         }
       } catch (ex) { err.className = 'form-error'; fail(ex); } finally { submit.disabled = false; }
-    } }, tabs, roleWrap, name, email, passWrap, codeWrap, err, submit, hint);
+    } }, tabs, roleWrap, name, email, passWrap, codeWrap, err, submit, hint, consentNote());
     sync();
   }
 
   app.replaceChildren(h('div', { class: 'login-page' },
     h('div', { class: 'blob b1' }), h('div', { class: 'blob b2' }),
-    h('div', { class: 'login-theme' }, themeButton()),
+    h('div', { class: 'login-theme' }, installButton(), themeButton()),
     h('div', { class: 'login-card' },
       h('div', { class: 'login-cover' },
         h('div', { class: 'cover-dots' }, UNITS.map((u) => h('span', { style: { background: u.color } }))),
         h('h1', null, CONFIG.SITE_TITLE),
         h('p', null, `${TESTS.length} уроков по ${TEST_LEN} заданий: грамматика, лексика, произношение, аудирование, тексты и теория.`)),
-      body)));
+      body),
+    siteFooter()));
 }
 
 // ---------- student ----------
@@ -319,6 +349,7 @@ async function studentHome() {
         h('div', null, h('b', null, subs.length), h('small', null, 'начато')),
         h('div', null, h('b', null, graded), h('small', null, 'проверено')),
         h('div', null, h('b', null, TESTS.length), h('small', null, 'всего уроков')))),
+    bankTiles(user),
     unitBlocks(byTest, (l) => '#/test/' + l.code));
 }
 
@@ -377,6 +408,7 @@ async function testView(code) {
   };
 
   const parts = [testHeader(test, [
+    ruleButton(code),
     statusChip(sub.status),
     sub.grade ? h('span', { class: 'grade-big' }, 'Оценка: ', h('b', null, sub.grade)) : null,
   ])];
@@ -408,6 +440,11 @@ async function testView(code) {
   }
   shell(...parts);
 }
+
+// Opens the lesson's grammar rule over the test.
+const ruleButton = (code) => (hasGrammar(code)
+  ? h('button', { type: 'button', class: 'rule-btn', onclick: () => openGrammarSheet(code) }, '📘 Правило')
+  : null);
 
 function testHeader(test, extra = []) {
   const u = test.unit;
@@ -575,6 +612,7 @@ async function teacherHome() {
   shell(
     genderPrompt(),
     h('div', { class: 'hero' }, h('div', null, h('h1', null, 'Кабинет ' + roleWord('teacher', user.gender, 'gen')), h('p', { class: 'muted' }, 'Добавляйте учеников, проверяйте их работы, исправляйте ошибки и оставляйте комментарии.'))),
+    bankTiles(user),
     myStudents,
     h('section', { class: 'card' }, h('h2', null, 'На проверку ', h('span', { class: 'count' }, toCheck.length)), queue),
     h('section', { class: 'card' }, h('h2', null, 'Журнал'),
@@ -600,7 +638,7 @@ async function previewView(code) {
   const entries = buildTest(test);
   const ctx = { mode: 'review', status: 'graded', showKey: true, answers: {}, review: {}, onAnswer() {}, onReview() {} };
   shell(
-    testHeader(test, [h('span', { class: 'chip-st st-none' }, 'Просмотр с ответами')]),
+    testHeader(test, [ruleButton(code), h('span', { class: 'chip-st st-none' }, 'Просмотр с ответами')]),
     paged(test, entries, (e) => {
       const card = renderItem(e, ctx);
       card.querySelector('.review-ctl')?.remove();

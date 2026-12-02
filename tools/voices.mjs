@@ -13,6 +13,8 @@ import { Mp3Encoder } from '@breezystack/lamejs';
 import { UNITS } from '../data/units/index.js';
 import { SOUNDS } from '../js/sounds.js';
 import { audioKey } from '../js/audiokey.js';
+import { VOCAB, speakable } from '../data/bank/vocab.js';
+import { GRAMMAR } from '../data/bank/grammar.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, 'audio');
@@ -95,6 +97,12 @@ for (const unit of UNITS) {
   }
 }
 for (const words of Object.values(SOUNDS)) words.forEach(addWord);
+// Vocabulary Bank cards and Grammar Bank examples (js/banks.js speaks speakable(text)).
+for (const words of Object.values(VOCAB)) for (const { en } of words) {
+  const t = speakable(en);
+  /^[a-z][a-z'-]*$/i.test(t) ? addWord(t) : addSay(t); // same test as isSingleWord() in js/audio.js
+}
+for (const g of Object.values(GRAMMAR)) for (const [en] of g.examples) addSay(speakable(en));
 
 // ---------- samples: one file per voice, to choose voices by ear ----------
 if (SAMPLES) {

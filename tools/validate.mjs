@@ -5,6 +5,13 @@
 import { UNITS } from '../data/units/index.js';
 import { buildTest, SECTIONS, TEST_SIZE, PAGE_SIZE } from '../js/content.js';
 import { gradeItem, keyAnswer, gapCount, MANUAL_TYPES } from '../js/grading.js';
+import { VOCAB } from '../data/bank/vocab.js';
+import { GRAMMAR } from '../data/bank/grammar.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 const TYPES = new Set(['choice', 'gap', 'fix', 'order', 'match', 'tf', 'stress', 'reading', 'speak', 'write']);
 const TYPED = new Set(['gap', 'fix', 'write']);
@@ -94,6 +101,33 @@ for (const unit of UNITS) {
   }
 }
 
+// ---------- Vocabulary Bank and Grammar Bank: one entry per lesson ----------
+let words = 0;
+for (const code of codes) {
+  const list = VOCAB[code];
+  if (!list?.length) errors.push(`Vocabulary Bank: no words for ${code}`);
+  const seen = new Set();
+  for (const w of list || []) {
+    words++;
+    if (!w.en || !w.ru) errors.push(`Vocabulary Bank ${code}: bad line "${w.en} = ${w.ru}"`);
+    if (seen.has(w.en)) errors.push(`Vocabulary Bank ${code}: duplicate "${w.en}"`);
+    seen.add(w.en);
+  }
+  const g = GRAMMAR[code];
+  if (!g) errors.push(`Grammar Bank: no entry for ${code}`);
+  else if (!g.title || !g.rules?.length || !g.examples?.length) errors.push(`Grammar Bank ${code}: needs title, rules and examples`);
+}
+for (const code of [...Object.keys(VOCAB), ...Object.keys(GRAMMAR)]) if (!codes.has(code)) errors.push(`Bank entry for unknown lesson ${code}`);
+
+// ---------- offline: sw.js must precache every module the app loads ----------
+const sw = readFileSync(join(ROOT, 'sw.js'), 'utf8');
+const modules = [
+  ...readdirSync(join(ROOT, 'js')).filter((f) => f.endsWith('.js')).map((f) => 'js/' + f),
+  ...['data', 'data/units', 'data/bank'].flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith('.js')).map((f) => d + '/' + f)),
+];
+for (const m of modules) if (!sw.includes(`'${m}'`)) errors.push(`sw.js: PRECACHE is missing '${m}' (the app would not start offline)`);
+
+console.log(`Vocabulary Bank: ${words} words · Grammar Bank: ${Object.keys(GRAMMAR).length} lessons`);
 console.log(`Units: ${UNITS.length} · tests: ${codes.size} · items: ${total} · typed answers: ${typed} (${Math.round((typed / total) * 100)}%)`);
 console.log('By type:', typeCount);
 console.log('By section:', secCount);

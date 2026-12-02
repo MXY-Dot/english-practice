@@ -63,9 +63,97 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <!-- Theme before the first paint (same rules as js/theme.js), so the loader and the page do not flash. -->
+  <script>
+    (function () {
+      var s = {}; try { s = JSON.parse(localStorage.getItem('efp_theme')) || {}; } catch (e) {}
+      var d = new Date(), m = d.getMonth(), day = d.getDate(), hr = d.getHours();
+      var season = s.season && s.season !== 'auto' ? s.season
+        : (m === 11 && day >= 20) || (m === 0 && day <= 14) ? 'newyear' : m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn';
+      var night = s.time === 'night' || ((!s.time || s.time === 'auto') && (hr < 7 || hr >= 19));
+      var r = document.documentElement;
+      r.setAttribute('data-season', season);
+      r.setAttribute('data-time', night ? 'night' : 'day');
+      r.style.colorScheme = night ? 'dark' : 'light';
+    })();
+  </script>
+  <style>
+    /* Start-up loader: the logo fills with colour from the bottom until the app is ready,
+       then fills completely and fades out. Hidden by window.__appReady() (js/pwa.js → appReady). */
+    #preloader {
+      position: fixed; inset: 0; z-index: 2147483000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+      background: radial-gradient(ellipse at 50% 40%, var(--paper) 0%, var(--bg) 70%);
+      transition: opacity .45s ease, visibility .45s ease;
+    }
+    #preloader.is-done { opacity: 0; visibility: hidden; }
+    .pl-logo { width: 104px; height: 104px; filter: drop-shadow(0 12px 26px color-mix(in srgb, var(--accent) 30%, transparent)); }
+    .pl-back { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); }
+    .pl-txt-dark { fill: color-mix(in srgb, var(--accent) 75%, var(--ink)); }
+    .pl-stop1 { stop-color: var(--accent); }
+    .pl-stop2 { stop-color: var(--accent3); }
+    /* The coloured layer rises and falls like liquid; the white letters inside it stay in place. */
+    .pl-level { animation: pl-rise 1.6s cubic-bezier(.65, 0, .35, 1) infinite alternate; }
+    .pl-level .pl-txt-light { animation: pl-rise-back 1.6s cubic-bezier(.65, 0, .35, 1) infinite alternate; }
+    .pl-wave { animation: pl-wave 1.1s linear infinite; }
+    @keyframes pl-rise { from { transform: translateY(108px); } to { transform: translateY(26px); } }
+    @keyframes pl-rise-back { from { transform: translateY(-108px); } to { transform: translateY(-26px); } }
+    @keyframes pl-wave { from { transform: translateX(0); } to { transform: translateX(-40px); } }
+    #preloader.is-ready .pl-level, #preloader.is-ready .pl-level .pl-txt-light { animation: none; transform: translateY(-8px); transition: transform .35s ease-out; }
+    #preloader.is-ready .pl-level .pl-txt-light { transform: translateY(8px); }
+    .pl-name { font: 900 1.05rem/1 Nunito, system-ui, sans-serif; color: var(--ink); letter-spacing: .2px; }
+    .pl-bar { width: 120px; height: 4px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+    .pl-bar span { display: block; width: 40%; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--accent3)); animation: pl-bar 1.2s ease-in-out infinite; }
+    #preloader.is-ready .pl-bar span { animation: none; width: 100%; transition: width .3s; }
+    @keyframes pl-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @media (prefers-reduced-motion: reduce) {
+      .pl-level, .pl-level .pl-txt-light, .pl-wave, .pl-bar span { animation: none; }
+      .pl-level { transform: translateY(60px); } .pl-level .pl-txt-light { transform: translateY(-60px); }
+    }
+  </style>
   <link rel="modulepreload" href="js/main.js">
 </head>
 <body>
+  <div id="preloader" role="status" aria-label="Загрузка">
+    <svg class="pl-logo" viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <linearGradient id="pl-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="pl-stop1"/><stop offset="1" class="pl-stop2"/></linearGradient>
+        <clipPath id="pl-shape"><rect width="120" height="120" rx="28"/></clipPath>
+      </defs>
+      <g clip-path="url(#pl-shape)">
+        <rect class="pl-back" width="120" height="120"/>
+        <text class="pl-txt-dark" x="60" y="76" text-anchor="middle" font-family="Nunito, Arial, sans-serif" font-weight="900" font-size="46">EP</text>
+        <g class="pl-level">
+          <path class="pl-wave" fill="url(#pl-fill)" d="M0 8 Q10 0 20 8 T40 8 T60 8 T80 8 T100 8 T120 8 T140 8 T160 8 V140 H0 Z"/>
+          <rect fill="url(#pl-fill)" y="14" width="160" height="130"/>
+          <text class="pl-txt-light" x="60" y="76" text-anchor="middle" fill="#fff" font-family="Nunito, Arial, sans-serif" font-weight="900" font-size="46">EP</text>
+        </g>
+      </g>
+    </svg>
+    <div class="pl-name">Elementary Practice</div>
+    <div class="pl-bar"><span></span></div>
+  </div>
+  <script>
+    // Called by the app when the first page is drawn. Waits for the web font (max 1.5 s),
+    // shows the loader at least 0.6 s so it does not flash, then fades it out.
+    (function () {
+      var start = Date.now(), done = false;
+      window.__appReady = function () {
+        if (done) return; done = true;
+        var fonts = document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, new Promise(function (r) { setTimeout(r, 1500); })]) : Promise.resolve();
+        fonts.then(function () {
+          setTimeout(function () {
+            var el = document.getElementById('preloader');
+            if (!el) return;
+            el.classList.add('is-ready');
+            setTimeout(function () { el.classList.add('is-done'); setTimeout(function () { el.remove(); }, 500); }, 380);
+          }, Math.max(0, 600 - (Date.now() - start)));
+        });
+      };
+      // Safety net: never keep the loader longer than 12 s.
+      setTimeout(function () { window.__appReady(); }, 12000);
+    })();
+  </script>
   <div id="app">
     <!-- Shown until the app starts (and read by search engines that do not run JavaScript). -->
     <div class="boot">
