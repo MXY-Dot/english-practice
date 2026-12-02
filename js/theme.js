@@ -161,36 +161,44 @@ export function themeButton() {
     btn.setAttribute('aria-expanded', String(open));
     if (open) draw();
   }
-  function set(patch) {
-    const s = { ...loadSettings(), ...patch };
-    saveSettings(s);
-    applyTheme();
-    btn.textContent = currentIcon();
-    draw();
-  }
-  function seg(options, value, onPick) {
-    return h('div', { class: 'seg theme-seg' }, options.map(([v, label]) =>
-      h('button', { type: 'button', class: 'seg-btn' + (value === v ? ' active' : ''), onclick: () => onPick(v) }, label)));
-  }
   function draw() {
-    const s = loadSettings();
-    const r = resolved(s);
-    // replaceChildren() would print a null as the text "null", so drop empty entries.
-    panel.replaceChildren(...[
-      h('div', { class: 'tp-title' }, 'Оформление'),
-      h('div', { class: 'tp-label' }, 'Сезон'),
-      seg([['auto', 'Авто'], ...Object.entries(SEASONS).map(([k, v]) => [k, v.icon + ' ' + v.label])], s.season, (v) => set({ season: v })),
-      s.season === 'auto' ? h('div', { class: 'tp-hint' }, 'Сейчас: ', SEASONS[r.season].label.toLowerCase(), ' (по текущему месяцу)') : null,
-      h('div', { class: 'tp-label' }, 'Время суток'),
-      seg([['auto', 'Авто'], ['day', '☀️ День'], ['night', '🌙 Ночь']], s.time, (v) => set({ time: v })),
-      s.time === 'auto' ? h('div', { class: 'tp-hint' }, 'Ночная тема с 19:00 до 7:00. Сейчас: ', r.night ? 'ночь' : 'день') : null,
-      h('div', { class: 'tp-label' }, 'Анимация'),
-      seg([[true, 'Включена'], [false, 'Выключена']], s.fx, (v) => set({ fx: v })),
-    ].filter(Boolean));
+    panel.replaceChildren(h('div', { class: 'tp-title' }, 'Оформление'), ...themeControls(() => { btn.textContent = currentIcon(); draw(); }));
   }
   wrap.close = () => toggle(false);
   wrap.append(btn, panel);
   return wrap;
+}
+
+// Season / time of day / animation controls. `redraw` is called after a change.
+function themeControls(redraw) {
+  const s = loadSettings();
+  const r = resolved(s);
+  const set = (patch) => {
+    saveSettings({ ...loadSettings(), ...patch });
+    applyTheme();
+    redraw();
+  };
+  const seg = (options, value, onPick) => h('div', { class: 'seg theme-seg' }, options.map(([v, label]) =>
+    h('button', { type: 'button', class: 'seg-btn' + (value === v ? ' active' : ''), onclick: () => onPick(v) }, label)));
+  // replaceChildren() would print a null as the text "null", so drop empty entries.
+  return [
+    h('div', { class: 'tp-label' }, 'Сезон'),
+    seg([['auto', 'Авто'], ...Object.entries(SEASONS).map(([k, v]) => [k, v.icon + ' ' + v.label])], s.season, (v) => set({ season: v })),
+    s.season === 'auto' ? h('div', { class: 'tp-hint' }, 'Сейчас: ', SEASONS[r.season].label.toLowerCase(), ' (по текущему месяцу)') : null,
+    h('div', { class: 'tp-label' }, 'Время суток'),
+    seg([['auto', 'Авто'], ['day', '☀️ День'], ['night', '🌙 Ночь']], s.time, (v) => set({ time: v })),
+    s.time === 'auto' ? h('div', { class: 'tp-hint' }, 'Ночная тема с 19:00 до 7:00. Сейчас: ', r.night ? 'ночь' : 'день') : null,
+    h('div', { class: 'tp-label' }, 'Анимация'),
+    seg([[true, 'Включена'], [false, 'Выключена']], s.fx, (v) => set({ fx: v })),
+  ].filter(Boolean);
+}
+
+// The same controls shown inline (the Настройки page).
+export function themeSettings() {
+  const box = h('div', { class: 'theme-settings' });
+  const draw = () => box.replaceChildren(...themeControls(draw));
+  draw();
+  return box;
 }
 
 // One set of listeners closes any open theme menu (menus are rebuilt on every route).

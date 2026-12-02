@@ -4,7 +4,7 @@
 //  'result' – student sees the checked work (read-only)
 import { h, rich, seededShuffle } from './ui.js';
 import { icon } from './icons.js';
-import { speak, stopSpeaking, waveformPeaks, pauseSpeaking, resumeSpeaking, seekSpeaking, ttsSupported, startRecording, recordingSupported, playWord, isSingleWord, lookupWord } from './audio.js';
+import { speak, stopSpeaking, waveformPeaks, clipFor, pauseSpeaking, resumeSpeaking, seekSpeaking, ttsSupported, startRecording, recordingSupported, playWord, isSingleWord, lookupWord } from './audio.js';
 import { gradeItem, keyText, MANUAL_TYPES, gapCount } from './grading.js';
 import { SECTIONS } from './content.js';
 import { SOUNDS, SOUND_RE } from './sounds.js';
@@ -120,12 +120,21 @@ function audioBar(say, showTranscript, { compact = false } = {}) {
   }
   let state = 'idle';
   let slowNow = false;
-  const fill = h('i');
+  // Waveform like a voice message: bars of the clip's loudness (text-based bars when
+  // speech synthesis speaks it), the played part coloured; bars jump while playing.
+  const base = h('div', { class: 'ap-wave' });
+  const done = h('div', { class: 'ap-wave ap-wave-done' });
   const track = h('div', { class: 'ab-track', title: 'Перейти к месту', onclick: (e) => {
     if (state === 'idle') return;
     const r = track.getBoundingClientRect();
     seekSpeaking((e.clientX - r.left) / r.width);
-  } }, fill);
+  } }, base, done);
+  const barsOf = (peaks) => peaks.map((v, i) => h('i', { style: { height: Math.max(14, Math.round(v * 100)) + '%', '--d': (i % 7) * 0.09 + 's' } }));
+  const drawWave = (peaks) => { base.replaceChildren(...barsOf(peaks)); done.replaceChildren(...barsOf(peaks)); };
+  drawWave(placeholderPeaks(typeof say === 'string' ? say : JSON.stringify(say), AB_BARS));
+  track.loadWave = () => clipFor(say).then((url) => url && waveformPeaks(url, AB_BARS))
+    .then((p) => p && drawWave(p.map((v) => 0.16 + Math.sqrt(v) * 0.84))).catch(() => {});
+  if (waveObserver) waveObserver.observe(track); else track.loadWave();
   const mainIco = h('span', { class: 'ab-ico' });
   const mainTxt = h('span');
   const main = h('button', { type: 'button', class: 'btn-audio main', onclick: () => {
@@ -146,7 +155,7 @@ function audioBar(say, showTranscript, { compact = false } = {}) {
     main.classList.toggle('paused', state === 'paused');
     slow.classList.toggle('active', state !== 'idle' && slowNow);
     again.disabled = state === 'idle';
-    fill.style.width = (state === 'idle' ? 0 : Math.round(p * 1000) / 10) + '%';
+    done.style.clipPath = `inset(0 ${state === 'idle' ? 100 : 100 - Math.round(p * 1000) / 10}% 0 0)`;
   }
   function start(isSlow) {
     slowNow = isSlow;
@@ -195,6 +204,7 @@ const fmtTime = (s) => {
 // (played part coloured, tap to jump), time. The waveform is decoded only when the
 // player scrolls into view (lazy), and cached.
 const WAVE_BARS = 40;
+const AB_BARS = 56; // bars in the listening player
 let playingPill = null;
 const waveObserver = typeof IntersectionObserver !== 'undefined'
   ? new IntersectionObserver((entries) => entries.forEach((e) => {
@@ -202,11 +212,19 @@ const waveObserver = typeof IntersectionObserver !== 'undefined'
   }), { rootMargin: '200px' })
   : null;
 
-// Flat-ish bars from the source text, shown until the real waveform is ready.
-function placeholderPeaks(src) {
-  let x = 0;
-  for (let i = 0; i < src.length; i += 97) x = (x * 31 + src.charCodeAt(i)) >>> 0;
-  return Array.from({ length: WAVE_BARS }, (_, i) => 0.25 + (((x >> (i % 24)) & 7) / 7) * 0.35);
+// Bars from the source text, shown until the real waveform is ready (and for
+// speech synthesis, which has no audio to measure): same text → same bars.
+function placeholderPeaks(src, count = WAVE_BARS) {
+  let x = 2166136261;
+  for (let i = 0; i < src.length; i += Math.max(1, src.length >> 9)) x = Math.imul(x ^ src.charCodeAt(i), 16777619) >>> 0;
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    x = Math.imul(x ^ (x >>> 15), 2246822507) >>> 0;
+    // A soft "speech" envelope: louder in the middle of words, quieter between them.
+    const wave = 0.55 + 0.45 * Math.sin(i * 0.9 + (x & 7));
+    out.push(0.2 + ((x >>> 8) % 100) / 100 * 0.55 * wave);
+  }
+  return out;
 }
 
 export function audioPill(src) {

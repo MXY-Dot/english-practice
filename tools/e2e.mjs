@@ -87,7 +87,8 @@ async function login(name, role, password = 'secret1') {
   await sleep(600);
   await evaluate(HELPERS);
 }
-const logout = async () => { await evaluate(`btnByText('Выйти').click();`); await sleep(500); };
+// Log out from the Настройки page (the header has no buttons any more).
+const logout = async () => { await go('#/settings'); await evaluate(`btnByText('Выйти').click();`); await sleep(500); };
 
 try {
   // Connect to the browser.
@@ -139,7 +140,7 @@ try {
   console.log('Student');
   await login('Test Student', 'student');
   check(await evaluate(`return $$('.book-card[href]').length`) >= 1, 'student home shows the books');
-  check(await evaluate(`return $$('.topbar .nav-link svg.ic').length`) === 4, 'student nav uses icons');
+  check(await evaluate(`return $$('.topbar .nav-link svg.ic').length`) === 5, 'student nav uses icons (with Настройки)');
   check(await waitFor(`document.querySelector('#consent')`, 2000), 'cookie window shown');
   await evaluate(`$$('#consent .btn').find(b => b.textContent === 'Принять все').click();`);
   await sleep(400);
@@ -184,6 +185,10 @@ try {
       await sleep(200);
       const st2 = await evaluate(`return [(${bar}).dataset.state, (${bar}).querySelector('.btn-audio.main').textContent, (${bar}).querySelector('.again').disabled]`);
       check(['playing', 'loading', 'idle'].includes(st1) && (st1 === 'idle' || (st2[0] === 'paused' && st2[1] === 'Дальше' && !st2[2])), `audio can be paused (${st1} → ${st2[0]})`);
+      check(await evaluate(`return (${bar}).querySelectorAll('.ab-track .ap-wave:not(.ap-wave-done) i').length === 56`), 'listening player shows a waveform');
+      await evaluate(`(${bar}).scrollIntoView({ block: 'center' });`);
+      await sleep(300);
+      await shot('03b-audio-player');
       await evaluate(`(${bar}).querySelector('.btn-audio.main').click();`);
       await sleep(150);
       await evaluate(`(${bar}).querySelector('.btn-audio.main').click();`);
@@ -301,7 +306,7 @@ try {
 
   console.log('Teacher');
   await login('Teacher', 'teacher', 'teach123');
-  check(await evaluate(`return $$('.topbar .nav-link').map(a => a.textContent).join(',')`) === 'Книги,Кабинет', 'teacher nav: Книги and Кабинет only');
+  check(await evaluate(`return $$('.topbar .nav-link').map(a => a.textContent).join(',')`) === 'Книги,Кабинет,Настройки', 'teacher nav: Книги, Кабинет, Настройки');
   check(await evaluate(`return $$('.book-card[href]').length >= 1 && $('.book-card.soon').textContent.trim() === 'СкороСкоро'`), 'teacher sees the books; next book says "Скоро"');
   await evaluate(`$('.book-card[href]').click();`);
   await sleep(500);
@@ -420,13 +425,14 @@ try {
 
   console.log('Themes');
   check(await evaluate(`return ['winter','spring','summer','autumn'].includes(document.documentElement.dataset.season)`), 'auto season is applied');
-  await evaluate(`$('.theme-btn').click();`);
-  await sleep(150);
-  check(await evaluate(`return !$('.theme-panel').hidden`), 'theme menu opens');
+  check(await evaluate(`return !$('.topbar .theme-btn') && !$('.topbar .install-btn') && !$('.topbar .who-name')`), 'header has only the logo and sections');
+  await go('#/settings');
+  check(await evaluate(`return !!$('.theme-settings') && !!$('.set-profile') && !!$('.app-sheet') && !!btnByText('Выйти')`), 'settings page: profile, appearance, app, log out');
+  await shot('09-settings');
   for (const season of ['winter', 'spring', 'summer', 'autumn', 'newyear']) {
     for (const time of ['day', 'night']) {
       await evaluate(`
-        const panel = $('.theme-panel');
+        const panel = $('.theme-settings');
         const segs = panel.querySelectorAll('.theme-seg');
         [...segs[0].children].find(b => b.textContent.includes(${JSON.stringify({ winter: 'Зима', spring: 'Весна', summer: 'Лето', autumn: 'Осень', newyear: 'Новый год' }[season])})).click();
         [...segs[1].children].find(b => b.textContent.includes(${JSON.stringify(time === 'day' ? 'День' : 'Ночь')})).click();`);
@@ -437,9 +443,6 @@ try {
       await shot(`theme-${season}-${time}`);
     }
   }
-  await evaluate(`document.body.click();`);
-  await sleep(100);
-  check(await evaluate(`return $('.theme-panel').hidden`), 'theme menu closes on outside click');
   await evaluate(`localStorage.removeItem('efp_theme')`);
 
   check(pageErrors.length === 0, 'no page errors' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));

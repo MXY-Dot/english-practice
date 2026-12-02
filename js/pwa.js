@@ -47,12 +47,18 @@ async function cachedAudioCount() {
 function openAppSheet() {
   document.getElementById('app-sheet')?.remove();
   const close = () => dlg.close();
-  const body = h('div', { class: 'sheet-body app-sheet' });
   const dlg = h('dialog', { id: 'app-sheet', class: 'sheet', 'aria-label': 'Приложение' },
     h('div', { class: 'sheet-bar' }, h('b', null, '📲 Приложение и офлайн'), h('button', { type: 'button', class: 'x', 'aria-label': 'Закрыть', onclick: close }, '✕')),
-    body);
+    appSettings(close, 'sheet-body app-sheet'));
   dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
   dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+// Install steps and offline audio download. Used by the sheet and the Настройки page.
+export function appSettings(close = () => {}, cls = 'app-sheet') {
+  const body = h('div', { class: cls });
 
   const step = (n, ...text) => h('li', null, h('span', { class: 'step-n' }, n), h('span', null, ...text));
   let install;
@@ -130,7 +136,6 @@ function openAppSheet() {
     h('p', null, 'Задания, слова, грамматика и звуки открываются без интернета после первого посещения. Чтобы работало и аудирование, сохраните аудио заранее.'),
     bar, status, dl,
     h('p', { class: 'muted small' }, 'Ответы, сделанные без интернета, сохраняются на устройстве в демо-режиме. С облачной базой отправить работу учителю можно только при подключении к сети.'));
-  document.body.append(dlg);
-  dlg.showModal();
   fetch('audio/manifest.json').then((r) => r.json()).then((m) => { total = (m.files || []).length; showCount(); }).catch(() => showCount());
+  return body;
 }

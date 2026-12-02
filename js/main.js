@@ -6,12 +6,12 @@ import { h, clear, toast, fmtDate, debounce } from './ui.js';
 import { renderItem, voiceNote, audioPill } from './tasks.js';
 import { scoreUnit, suggestGrade, isAnswered } from './grading.js';
 import { stopSpeaking } from './audio.js';
-import { startThemeClock, themeButton } from './theme.js';
+import { startThemeClock, themeButton, themeSettings } from './theme.js';
 import { roleWord, pastEnd, setTeacherGender, teacherWord, teacherPast } from './words.js';
 import { icon } from './icons.js';
 import { BOOKS, bookById, bookOfLesson } from '../data/books.js';
 import { showConsent } from './consent.js';
-import { installButton, registerServiceWorker, appReady } from './pwa.js';
+import { installButton, registerServiceWorker, appReady, appSettings } from './pwa.js';
 import { siteFooter, privacyView, consentNote } from './legal.js';
 
 startThemeClock();
@@ -101,6 +101,7 @@ async function route() {
       if (parts[0] === 'student' && parts[1]) return await studentProgressView(parts[1]);
       if (parts[0] === 'preview' && parts[1]) return await previewView(parts[1]);
       if (parts[0] === 'cabinet') return await teacherHome();
+      if (parts[0] === 'settings') return settingsView();
       if (parts[0] === 'book' && parts[1]) return await bookView(parts[1]);
       return await libraryView();
     }
@@ -111,6 +112,7 @@ async function route() {
       if (parts[0] === 'grammar') return parts[1] ? b.grammarLesson(shell, parts[1]) : b.grammarList(shell);
       return b.soundsView(shell);
     }
+    if (parts[0] === 'settings') return settingsView();
     if (parts[0] === 'test' && parts[1]) return await testView(parts[1]);
     if (parts[0] === 'book' && parts[1]) return await bookView(parts[1]);
     return await libraryView();
@@ -128,14 +130,16 @@ const NAV = {
     ['words', 'layers', 'Слова'],
     ['grammar', 'book-open', 'Грамматика'],
     ['sounds', 'audio-lines', 'Звуки'],
+    ['settings', 'settings', 'Настройки'],
   ],
   teacher: [
     ['', 'library', 'Книги'],
     ['cabinet', 'graduation-cap', 'Кабинет'],
+    ['settings', 'settings', 'Настройки'],
   ],
 };
 // Pages that belong to a nav item other than "Книги".
-const NAV_OF = { words: 'words', grammar: 'grammar', sounds: 'sounds', cabinet: 'cabinet', review: 'cabinet', student: 'cabinet' };
+const NAV_OF = { settings: 'settings', words: 'words', grammar: 'grammar', sounds: 'sounds', cabinet: 'cabinet', review: 'cabinet', student: 'cabinet' };
 function topNav(cls = 'topnav') {
   const here = NAV_OF[(location.hash.slice(2) || '').split('/')[0]] || '';
   const items = NAV[user.role] || NAV.student;
@@ -173,16 +177,7 @@ function bankTiles() {
 function shell(...content) {
   const header = h('header', { class: 'topbar' },
     h('a', { class: 'brand', href: '#/' }, h('span', { class: 'brand-mark' }, 'EP'), h('span', { class: 'brand-name' }, CONFIG.SITE_TITLE)),
-    user ? topNav() : null,
-    h('div', { class: 'who' },
-      installButton(),
-      themeButton(),
-      user ? [
-        h('button', { type: 'button', class: 'role ' + user.role, title: 'Изменить на «' + roleWord(user.role, user.gender === 'f' ? 'm' : 'f') + '»',
-          onclick: () => changeGender(user.gender === 'f' ? 'm' : 'f', true) }, roleWord(user.role, user.gender, 'nom', true)),
-        h('span', { class: 'who-name' }, user.name),
-        h('button', { class: 'btn ghost small', onclick: logout, title: 'Выйти' }, 'Выйти'),
-      ] : null));
+    user ? topNav() : null);
   const banner = store?.mode === 'local'
     && !sessionFlag('hide-demo')
     ? h('div', { class: 'demo-banner' },
@@ -217,6 +212,33 @@ async function loadTeacher() {
   const t = user.teacher_id ? await store.teacherInfo(user.teacher_id) : null;
   setTeacherGender(t?.gender);
   return t;
+}
+
+// Настройки: profile, appearance, the app and offline mode, privacy, log out.
+function settingsView() {
+  const sec = (ico, title, ...body) => h('section', { class: 'card set-sec' },
+    h('h2', { class: 'with-ico' }, icon(ico), title), ...body);
+  shell(
+    h('div', { class: 'hero' }, h('div', null, h('h1', { class: 'with-ico' }, icon('settings'), 'Настройки'))),
+    sec('user', 'Профиль',
+      h('div', { class: 'set-profile' },
+        h('span', { class: 'avatar mine big' }, (user.name || '?').slice(0, 1).toUpperCase()),
+        h('div', { class: 'set-who' },
+          h('b', null, user.name),
+          h('span', { class: 'role ' + user.role }, roleWord(user.role, user.gender, 'nom', true)),
+          user.email ? h('small', { class: 'muted' }, user.email) : null)),
+      h('div', { class: 'tp-label' }, 'Как к вам обращаться'),
+      h('div', { class: 'seg' }, ['m', 'f'].map((g) => h('button', { type: 'button', class: 'seg-btn' + (user.gender === g ? ' active' : ''),
+        onclick: () => user.gender !== g && changeGender(g) }, roleWord(user.role, g, 'nom', true)))),
+      user.gender ? null : h('p', { class: 'muted small' }, 'Пока не выбрано.')),
+    sec('palette', 'Оформление', themeSettings()),
+    sec('smartphone', 'Приложение и офлайн', appSettings()),
+    sec('shield', 'Конфиденциальность',
+      h('p', { class: 'muted small' }, 'Выбор в окне cookie: нужно ли озвучивать слова записями из открытого словаря dictionaryapi.dev.'),
+      h('div', { class: 'set-row' },
+        h('button', { type: 'button', class: 'btn soft small', onclick: () => showConsent(true) }, 'Настройки cookie'),
+        h('a', { class: 'btn ghost small', href: '#/privacy' }, 'Политика конфиденциальности'))),
+    h('button', { type: 'button', class: 'btn logout-btn', onclick: logout }, icon('log-out'), 'Выйти из аккаунта'));
 }
 
 async function logout() {

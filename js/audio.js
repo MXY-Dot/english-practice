@@ -367,3 +367,10 @@ export async function compressImage(file, maxSide = 1400, quality = 0.72) {
     URL.revokeObjectURL(url);
   }
 }
+
+// The generated clip for a phrase or word (for the player's waveform), or null when TTS will speak it.
+export async function clipFor(say) {
+  await manifestReady;
+  if (typeof say === 'string' && isSingleWord(say)) return clipUrl(say.trim().toLowerCase()) || clipUrl(say.trim());
+  return clipUrl(say);
+}
