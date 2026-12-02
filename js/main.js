@@ -631,6 +631,10 @@ function paged(test, entries, renderEntry, isDone) {
     body.classList.remove('swipe-left', 'swipe-right');
     if (dir) { void body.offsetWidth; body.classList.add(dir > 0 ? 'swipe-left' : 'swipe-right'); }
     body.append(...pages[k].map(renderEntry));
+    // Items fade in once when the page opens; cards re-rendered later must not replay it.
+    body.classList.add('appear');
+    clearTimeout(body._appear);
+    body._appear = setTimeout(() => body.classList.remove('appear'), 900);
     const nav = h('div', { class: 'page-nav' });
     if (k > 0) nav.append(h('button', { class: 'btn', onclick: () => show(k - 1, true, -1) }, '← Назад'));
     if (k < pages.length - 1) nav.append(h('button', { class: 'btn soft', onclick: () => show(k + 1, true, 1) }, `Дальше: ${pages[k + 1][0].num}–${pages[k + 1][pages[k + 1].length - 1].num} →`));

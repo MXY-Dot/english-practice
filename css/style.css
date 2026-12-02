@@ -1437,19 +1437,7 @@ body:has(.consent-box) #season-tree { opacity: .0; pointer-events: none; }
 .tick.draw path { stroke-dasharray: 22; stroke-dashoffset: 22; animation: tick-draw .38s .08s cubic-bezier(.6, 0, .3, 1) forwards; }
 @keyframes tick-draw { to { stroke-dashoffset: 0; } }
 
-/* The answer just picked: a soft bounce, the letter pops, a ripple spreads. */
-.opt { position: relative; overflow: hidden; }
-.opt.just { animation: pick-bounce .42s cubic-bezier(.3, 1.6, .5, 1); }
-.opt.just .letter { animation: letter-pop .45s cubic-bezier(.3, 1.8, .5, 1); }
-.opt.just::after {
-  content: ''; position: absolute; left: 22px; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; pointer-events: none;
-  background: color-mix(in srgb, var(--sc) 35%, transparent); animation: ripple .6s ease-out forwards;
-}
-@keyframes pick-bounce { 0% { transform: scale(.95); } 55% { transform: scale(1.035); } 100% { transform: none; } }
-@keyframes letter-pop { 0% { transform: scale(.3) rotate(-40deg); } 100% { transform: none; } }
-@keyframes ripple { from { transform: scale(0); opacity: 1; } to { transform: scale(14); opacity: 0; } }
-.seg-btn.just, .syl.just, .chip.just { animation: pick-bounce .42s cubic-bezier(.3, 1.6, .5, 1); }
-.syl.just .dot { display: inline-block; animation: letter-pop .45s cubic-bezier(.3, 1.8, .5, 1); }
+/* The answer just picked: only its check mark animates; the card itself stays still. */
 select.inp.just { animation: select-flash .6s ease; }
 @keyframes select-flash { 0% { box-shadow: inset 0 0 0 2px var(--sc), 0 0 0 0 color-mix(in srgb, var(--sc) 40%, transparent); } 100% { box-shadow: inset 0 0 0 2px var(--sc), 0 0 0 10px transparent; } }
 
@@ -1460,11 +1448,11 @@ select.inp.just { animation: select-flash .6s ease; }
 .typing-pulse { animation: type-pulse .25s ease; }
 @keyframes type-pulse { 50% { transform: scale(1.015); } }
 
-/* Items appear one after another when a page of the test opens. */
-.lesson-body > .item { animation: item-in .45s cubic-bezier(.2, .8, .3, 1) both; }
-.lesson-body > .item:nth-child(2) { animation-delay: .03s; } .lesson-body > .item:nth-child(3) { animation-delay: .06s; }
-.lesson-body > .item:nth-child(4) { animation-delay: .09s; } .lesson-body > .item:nth-child(5) { animation-delay: .12s; }
-.lesson-body > .item:nth-child(6) { animation-delay: .15s; } .lesson-body > .item:nth-child(n+7) { animation-delay: .18s; }
+/* Items appear one after another when a page of the test opens (not when a card re-renders). */
+.lesson-body.appear > .item { animation: item-in .45s cubic-bezier(.2, .8, .3, 1) both; }
+.lesson-body.appear > .item:nth-child(2) { animation-delay: .03s; } .lesson-body.appear > .item:nth-child(3) { animation-delay: .06s; }
+.lesson-body.appear > .item:nth-child(4) { animation-delay: .09s; } .lesson-body.appear > .item:nth-child(5) { animation-delay: .12s; }
+.lesson-body.appear > .item:nth-child(6) { animation-delay: .15s; } .lesson-body.appear > .item:nth-child(n+7) { animation-delay: .18s; }
 @keyframes item-in { from { opacity: 0; transform: translateY(10px); } }
 
 /* Off: no task animations, transitions or hover lifts. */
