@@ -931,6 +931,26 @@ button.chip:disabled { cursor: default; color: var(--ink); }
   .gb-table th, .gb-table td { padding: 7px 6px; }
 }
 
+/* ---------- confirm popup (ask() in ui.js) ---------- */
+.ask {
+  border: 0; padding: 26px 24px 20px; width: min(420px, calc(100% - 32px)); border-radius: 26px; text-align: center;
+  background: var(--paper); color: var(--ink); box-shadow: var(--shadow-hover);
+}
+.ask[open] { animation: pop .2s ease; }
+.ask::backdrop { background: rgba(20, 16, 40, .5); backdrop-filter: blur(3px); }
+.ask-ico {
+  width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 900; font-size: 1.5rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ask-ico.danger { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.ask-title { margin: 0 0 6px; font-size: 1.15rem; line-height: 1.3; overflow-wrap: anywhere; }
+.ask-text { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.ask-actions { display: flex; gap: 10px; margin-top: 20px; }
+.ask-actions .btn { flex: 1; justify-content: center; min-height: 46px; }
+.btn.danger { background: var(--bad); color: #fff; box-shadow: none; }
+@media (max-width: 420px) { .ask-actions { flex-direction: column-reverse; } }
+:root[data-blur="off"] .ask::backdrop { backdrop-filter: none; }
+
 /* ---------- bottom sheet (dialog): grammar rule, app & offline ---------- */
 .sheet {
   border: 0; padding: 0; width: min(640px, calc(100% - 32px)); max-height: 86vh; border-radius: 26px;

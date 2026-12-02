@@ -96,3 +96,23 @@ export function debounce(fn, ms) {
   wrapped.cancel = () => clearTimeout(t);
   return wrapped;
 }
+
+// Our own confirm window instead of the browser's confirm(). Resolves true on OK.
+// ask({ title, text, ok, cancel, danger })
+export function ask({ title = 'Подтвердите', text = '', ok = 'OK', cancel = 'Отмена', danger = false } = {}) {
+  return new Promise((resolve) => {
+    let result = false;
+    const dlg = h('dialog', { class: 'ask', 'aria-labelledby': 'ask-title' },
+      h('div', { class: 'ask-ico' + (danger ? ' danger' : '') }, danger ? '!' : '?'),
+      h('h3', { id: 'ask-title', class: 'ask-title' }, title),
+      text ? h('p', { class: 'ask-text' }, text) : null,
+      h('div', { class: 'ask-actions' },
+        h('button', { type: 'button', class: 'btn ghost ask-cancel', onclick: () => dlg.close() }, cancel),
+        h('button', { type: 'button', class: 'btn ' + (danger ? 'danger' : 'primary') + ' ask-ok', onclick: () => { result = true; dlg.close(); } }, ok)));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // tap outside = cancel
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
+    document.body.append(dlg);
+    dlg.showModal();
+    dlg.querySelector('.ask-ok').focus();
+  });
+}

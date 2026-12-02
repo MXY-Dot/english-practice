@@ -2,7 +2,7 @@ import { CONFIG } from './config.js';
 import { createStore, TEST_ACCOUNTS, isTestMode } from './store.js';
 import { UNITS } from '../data/units/index.js';
 import { buildTest, allTests, PAGE_SIZE, TEST_SIZE } from './content.js';
-import { h, clear, toast, fmtDate, debounce } from './ui.js';
+import { h, clear, toast, fmtDate, debounce, ask as askBox } from './ui.js';
 import { renderItem, voiceNote, audioPill } from './tasks.js';
 import { scoreUnit, suggestGrade, isAnswered } from './grading.js';
 import { stopSpeaking } from './audio.js';
@@ -191,7 +191,7 @@ function shell(...content) {
 
 // Saves the user's gender (only words on the site change; no work is touched).
 async function changeGender(g, ask) {
-  if (ask && !confirm(`Обращаться к вам «${roleWord(user.role, g, 'nom', true)}»?`)) return;
+  if (ask && !(await askBox({ title: 'Изменить обращение?', text: `Обращаться к вам «${roleWord(user.role, g, 'nom', true)}»?`, ok: 'Да, изменить' }))) return;
   try {
     user = (await store.setGender(g)) || { ...user, gender: g };
     toast('Сохранено: ' + roleWord(user.role, g, 'nom', true), 'ok');
@@ -571,8 +571,10 @@ async function testView(code) {
     const submitBtn = h('button', { class: 'btn primary', onclick: async () => {
       const sc = scoreUnit(entries, sub.answers);
       const missing = entries.length - sc.answered;
-      const msg = missing ? `Не выполнено заданий: ${missing}. Всё равно отправить ${teacherWord('dat')}?` : `Отправить работу ${teacherWord('dat')}? После отправки изменить ответы будет нельзя.`;
-      if (!confirm(msg)) return;
+      const sure = await askBox(missing
+        ? { title: `Не выполнено заданий: ${missing}`, text: `Всё равно отправить работу ${teacherWord('dat')}? После отправки изменить ответы будет нельзя.`, ok: 'Отправить', cancel: 'Вернуться', danger: true }
+        : { title: `Отправить работу ${teacherWord('dat')}?`, text: 'После отправки изменить ответы будет нельзя.', ok: 'Отправить', cancel: 'Ещё проверю' });
+      if (!sure) return;
       saver.cancel();
       pendingSave = null;
       if (await doSave('submitted')) { toast(`Работа отправлена ${teacherWord('dat')}! 🎉`, 'ok'); route(); }
@@ -747,8 +749,8 @@ async function teacherHome() {
       ? h('div', { class: 'pick-list' }, students.map((s) => h('div', { class: 'pick-row' },
         h('span', { class: 'avatar mine' }, s.name.slice(0, 1).toUpperCase()),
         h('a', { class: 'pick-name', href: '#/student/' + s.id }, s.name),
-        h('button', { class: 'btn small ghost', title: 'Убрать из класса', onclick: () => {
-          if (confirm(`Убрать ${s.name} из вашего класса? Работы ${roleWord('student', s.gender, 'gen')} сохранятся.`)) run(() => store.releaseStudent(s.id), `${s.name} убран${pastEnd(s.gender)} из класса.`);
+        h('button', { class: 'btn small ghost', title: 'Убрать из класса', onclick: async () => {
+          if (await askBox({ title: `Убрать ${s.name} из класса?`, text: `Работы ${roleWord('student', s.gender, 'gen')} сохранятся.`, ok: 'Убрать', danger: true })) run(() => store.releaseStudent(s.id), `${s.name} убран${pastEnd(s.gender)} из класса.`);
         } }, '✕'))))
       : h('p', { class: 'muted' }, 'У вас пока нет учеников.'),
     h('details', { class: 'add-students', open: !students.length },
@@ -870,7 +872,7 @@ async function reviewView(subId) {
           if (await persist('graded', 'Оценка поставлена.')) go('/cabinet');
         } }, 'Поставить оценку'),
         h('button', { class: 'btn', onclick: async () => {
-          if (!confirm(`Вернуть работу ${roleWord('student', sub.student_gender, 'dat')} на доработку? ${roleWord('student', sub.student_gender, 'nom', true)} сможет изменить ответы.`)) return;
+          if (!(await askBox({ title: `Вернуть работу ${roleWord('student', sub.student_gender, 'dat')}?`, text: `${roleWord('student', sub.student_gender, 'nom', true)} сможет изменить ответы и отправить снова.`, ok: 'Вернуть' }))) return;
           autosave.cancel();
           pendingSave = null;
           if (await persist('returned', `Работа возвращена ${roleWord('student', sub.student_gender, 'dat')}.`)) go('/cabinet');

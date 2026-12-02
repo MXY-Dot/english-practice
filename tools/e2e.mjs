@@ -73,6 +73,10 @@ const HELPERS = `
   window.typeInto = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
   window.btnByText = (t) => $$('button').find((b) => b.textContent.trim().startsWith(t));
   window.confirm = () => true; window.alert = () => {};
+  // Our confirm popup: press OK as soon as it opens (one check below looks at it first).
+  window.autoAsk = true;
+  new MutationObserver(() => { const ok = document.querySelector('dialog.ask[open] .ask-ok'); if (ok && window.autoAsk) setTimeout(() => ok.click(), 50); })
+    .observe(document.documentElement, { childList: true, subtree: true });
 `;
 
 // Demo-mode login: name + password (the first login creates the account).
@@ -289,7 +293,11 @@ try {
     return res;`);
   check(afterSave.length >= 3 && afterSave.every((r) => r.ok), 'clicks after autosave still select (' + afterSave.map((r) => r.type + ':' + r.ok).join(', ') + ')');
   await sleep(1500);
-  await evaluate(`btnByText('Отправить учителю').click();`);
+  await evaluate(`autoAsk = false; btnByText('Отправить учителю').click();`);
+  await sleep(300);
+  check(await evaluate(`return !!$('dialog.ask[open] .ask-ok')`), 'submit asks in our own popup, not confirm()');
+  await shot('06a-confirm-popup');
+  await evaluate(`autoAsk = true; $('dialog.ask[open] .ask-ok').click();`);
   await sleep(800);
   const sent = await evaluate(`return ${SUBS}`);
   check(sent.status === 'submitted' && sent.max_score === 50, 'work submitted (max 50)');
