@@ -7,6 +7,34 @@ const UPDATED = '2 декабря 2026';
 
 const ext = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
 
+// A quote under the footer, "handwritten" in a script font when it comes into view:
+// the outline is drawn left to right, then the letters fill with the logo gradient.
+const QUOTE = 'May the Force be with you.';
+const NS = 'http://www.w3.org/2000/svg';
+let quoteSeq = 0;
+function quote() {
+  const id = ++quoteSeq;
+  const el = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text) n.textContent = text; return n; };
+  const svg = el('svg', { viewBox: '0 0 640 110', class: 'sf-quote', role: 'img', 'aria-label': QUOTE });
+  const defs = el('defs', {});
+  const grad = el('linearGradient', { id: 'q-grad' + id, x1: '0', y1: '0', x2: '1', y2: '0' });
+  grad.append(el('stop', { offset: '0', 'stop-color': '#7c5cff' }), el('stop', { offset: '1', 'stop-color': '#ff6a9e' }));
+  const clip = el('clipPath', { id: 'q-clip' + id });
+  clip.append(el('rect', { class: 'q-reveal', x: '0', y: '0', width: '640', height: '110' }));
+  defs.append(grad, clip);
+  const text = el('text', { class: 'q-text', x: '320', y: '74', 'text-anchor': 'middle', fill: `url(#q-grad${id})`, 'clip-path': `url(#q-clip${id})` }, QUOTE);
+  svg.append(defs, text);
+  // Start when it is seen (wait for the script font, so the drawing uses the right letters).
+  const io = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    const go = () => svg.classList.add('play');
+    (document.fonts?.load ? document.fonts.load('64px "Great Vibes"').catch(() => {}) : Promise.resolve()).then(() => requestAnimationFrame(go));
+  }, { threshold: 0.4 });
+  requestAnimationFrame(() => io.observe(svg));
+  return svg;
+}
+
 export function siteFooter() {
   const year = new Date().getFullYear();
   return h('footer', { class: 'site-footer' },
@@ -20,7 +48,8 @@ export function siteFooter() {
       h('span', null, 'Разработано ', ext(DEV.url, DEV.name))),
     h('p', { class: 'sf-note' },
       'Неофициальный учебный сайт. Задания составлены самостоятельно по темам учебника English File 4th Edition Elementary. ',
-      'English File — товарный знак Oxford University Press; сайт не связан с OUP и не публикует материалы учебника.'));
+      'English File — товарный знак Oxford University Press; сайт не связан с OUP и не публикует материалы учебника.'),
+    quote());
 }
 
 // Consent line under the registration form.
