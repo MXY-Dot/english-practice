@@ -8,7 +8,7 @@ import { scoreUnit, suggestGrade, isAnswered } from './grading.js';
 import { stopSpeaking } from './audio.js';
 import { startThemeClock, themeButton, themeSettings } from './theme.js';
 import { roleWord, pastEnd, setTeacherGender, teacherWord, teacherPast } from './words.js';
-import { icon } from './icons.js';
+import { icon, logoMark } from './icons.js';
 import { BOOKS, bookById, bookOfLesson } from '../data/books.js';
 import { showConsent } from './consent.js';
 import { installButton, registerServiceWorker, appReady, appSettings } from './pwa.js';
@@ -209,7 +209,7 @@ function bankTiles() {
 
 function shell(...content) {
   const header = h('header', { class: 'topbar' },
-    h('a', { class: 'brand', href: '#/' }, h('span', { class: 'brand-mark' }, 'EP'), h('span', { class: 'brand-name' }, CONFIG.SITE_TITLE)),
+    h('a', { class: 'brand', href: '#/' }, h('span', { class: 'brand-mark' }, logoMark()), h('span', { class: 'brand-name' }, CONFIG.SITE_TITLE)),
     user ? topNav() : null);
   const banner = store?.mode === 'local'
     && !sessionFlag('hide-demo')

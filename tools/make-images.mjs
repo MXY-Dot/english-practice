@@ -49,14 +49,16 @@ for (const [size, out] of [[192, 'icon-192.png'], [512, 'icon-512.png'], [1024, 
   const html = `<html><body style="margin:0;background:transparent">${svg.replace('<svg ', `<svg width="${size}" height="${size}" `)}</body></html>`;
   await shoot('data:text/html;base64,' + Buffer.from(html).toString('base64'), size, size, out, { transparent: true });
 }
-// iPhone rounds the corners itself and paints transparent pixels black, so this one is full-bleed.
-const square = svg.replace(/ rx="\d+"/, '');
-await shoot('data:text/html;base64,' + Buffer.from(`<html><body style="margin:0">${square.replace('<svg ', '<svg width="180" height="180" ')}</body></html>`).toString('base64'), 180, 180, 'apple-touch-icon.png');
-// Android "maskable" icon: the launcher cuts it to a circle or squircle, so the background
-// fills the whole square and the letters stay inside the central safe zone (80%).
-const maskable = svg.replace(/ rx="\d+"/, '').replace(/font-size="\d+"/, 'font-size="160"').replace(/y="\d+"/, 'y="312"')
-  .replace('<svg ', '<svg width="512" height="512" ');
-await shoot('data:text/html;base64,' + Buffer.from(`<html><body style="margin:0">${maskable}</body></html>`).toString('base64'), 512, 512, 'icon-maskable-512.png');
+// iPhone and the Android "maskable" icon need a full-bleed square: the system cuts the shape
+// itself (rounded square, circle, squircle) and paints transparent pixels black. The gradient
+// fills the square; the book-and-bubble glyph (#glyph of icon.svg) stays in the 80% safe zone.
+const defs = svg.match(/<defs>[\s\S]*?<\/defs>/)[0];
+const glyph = svg.match(/<g id="glyph"[\s\S]*?<\/g>/)[0];
+const squareSvg = (size, scale) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${size}" height="${size}">${defs}` +
+  `<rect width="512" height="512" fill="url(#g)"/><g transform="translate(256 256) scale(${scale}) translate(-271 -259)">${glyph}</g></svg>`;
+const page = (body) => 'data:text/html;base64,' + Buffer.from(`<html><body style="margin:0">${body}</body></html>`).toString('base64');
+await shoot(page(squareSvg(180, 1.15)), 180, 180, 'apple-touch-icon.png');
+await shoot(page(squareSvg(512, 1)), 512, 512, 'icon-maskable-512.png');
 ws.close();
 proc.kill();
 process.exit(0);

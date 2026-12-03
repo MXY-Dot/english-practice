@@ -11,7 +11,7 @@ export function siteFooter() {
   const year = new Date().getFullYear();
   return h('footer', { class: 'site-footer' },
     h('div', { class: 'sf-row' },
-      h('span', null, '© ', year, ' Elementary Practice'),
+      h('span', null, '© ', year, ' English Practice'),
       h('span', { class: 'sf-dot' }, '·'),
       h('a', { href: '#/privacy' }, 'Политика конфиденциальности'),
       h('span', { class: 'sf-dot' }, '·'),
@@ -35,7 +35,7 @@ export function privacyView(shell, { loggedIn }) {
     h('article', { class: 'card privacy' },
       h('h1', null, 'Политика конфиденциальности'),
       h('p', { class: 'muted small' }, 'Обновлено: ', UPDATED),
-      h('p', null, 'Elementary Practice — бесплатный учебный сайт с заданиями по английскому языку. Здесь простыми словами написано, какие данные мы собираем, зачем и как их удалить.'),
+      h('p', null, 'English Practice — бесплатный учебный сайт с заданиями по английскому языку. Здесь простыми словами написано, какие данные мы собираем, зачем и как их удалить.'),
 
       sec('1. Какие данные мы храним',
         ul(

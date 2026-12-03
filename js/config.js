@@ -6,5 +6,5 @@ export const CONFIG = {
   // Public (publishable) key: safe to publish; data is protected by row-level security.
   SUPABASE_ANON_KEY: 'sb_publishable_kyl2HB5m9Rvx9Ahnd8Wwag_xGzjbh4h',
 
-  SITE_TITLE: 'Elementary Practice',
+  SITE_TITLE: 'English Practice',
 };

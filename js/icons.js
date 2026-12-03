@@ -44,3 +44,27 @@ export function icon(name, cls = '') {
   }
   return svg;
 }
+
+// The site logo (same drawing as icon.svg): a speech-bubble blob with an open book that is also
+// a speech bubble, with sound bars. Its gradient follows the season (--accent → --accent3).
+const LOGO_BLOB = 'M92 158C134 78 236 50 312 74C352 87 372 104 412 116C470 134 500 192 492 262C486 318 458 352 428 376C412 390 414 412 436 446C450 468 440 484 418 476C372 460 340 440 296 444C222 452 128 440 76 380C30 326 50 236 92 158Z';
+const LOGO_GLYPH = [
+  'M254 166C236 152 212 146 188 146C140 146 112 182 112 226C112 260 126 284 146 300C146 318 136 332 120 342C150 346 172 338 186 322C214 326 236 334 254 352',
+  'M254 166C274 152 300 148 330 148H346C362 148 370 156 370 172V306C370 322 362 330 346 330H330C300 330 274 336 254 352Z',
+  'M384 166C394 168 398 174 398 186V318C398 336 388 344 372 344H362',
+];
+let logoSeq = 0;
+export function logoMark(cls = 'logo-mark') {
+  const id = 'logo-g' + ++logoSeq;
+  const el = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+  const svg = el('svg', { viewBox: '0 0 512 512', class: cls, 'aria-hidden': 'true' });
+  const grad = el('linearGradient', { id, x1: '0.1', y1: '0.1', x2: '0.9', y2: '0.9' });
+  grad.append(el('stop', { offset: '0', style: 'stop-color: var(--logo1, #7c5cff)' }), el('stop', { offset: '1', style: 'stop-color: var(--logo2, #ff6a9e)' }));
+  const defs = el('defs', {});
+  defs.append(grad);
+  const g = el('g', { transform: 'translate(16 10)', fill: 'none', stroke: '#fff', 'stroke-width': '19', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  for (const d of LOGO_GLYPH) g.append(el('path', { d }));
+  g.append(el('path', { d: 'M286 236V268M314 212V292M342 236V268', 'stroke-width': '16' }));
+  svg.append(defs, el('path', { d: LOGO_BLOB, fill: `url(#${id})` }), g);
+  return svg;
+}
