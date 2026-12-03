@@ -84,10 +84,39 @@ async function boot() {
 const go = (path) => (location.hash = '#' + path);
 
 // Every page change runs with the loader (bar at the top, "Загрузка…" if it is slow).
+// With animations on, the change is a View Transition: the old page sinks back, the new one
+// comes forward, and a tapped lesson / book / work "grows" into the new page's header.
+// If the page takes longer than 600 ms, the transition lets go and the loader shows instead.
 async function route() {
   const stop = pageLoading();
-  try { await renderRoute(); } finally { stop(); }
+  const animate = document.startViewTransition && document.documentElement.dataset.ui === 'on' && document.querySelector('main.page');
+  try {
+    if (animate) {
+      const done = renderRoute();
+      const t = document.startViewTransition(() => Promise.race([done, new Promise((r) => setTimeout(r, 600))]));
+      // A newer page change skips this one: that is fine, so swallow the AbortError.
+      t.ready.catch(() => {});
+      t.updateCallbackDone.catch(() => {});
+      t.finished.catch(() => {}).finally(clearMorph);
+      await done;
+    } else await renderRoute();
+  } finally { stop(); }
 }
+// The element the user tapped gets the shared name "hero"; the new page's header takes it over.
+let morphFrom = null;
+function clearMorph() {
+  if (morphFrom) morphFrom.style.viewTransitionName = '';
+  morphFrom = null;
+  delete document.documentElement.dataset.vt;
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest?.('a.test-row, a.book-card, a.queue-row');
+  if (!el || !document.startViewTransition || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+  clearMorph();
+  morphFrom = el;
+  el.style.viewTransitionName = 'hero';
+  document.documentElement.dataset.vt = 'hero';
+}, true);
 
 async function renderRoute() {
   stopSpeaking();
@@ -515,10 +544,15 @@ async function testView(code) {
     if (next) pager?.goTo(next.id);
   } });
   let pager;
+  let wasLeft = null;
   const updProgress = () => {
     const done = entries.filter((e) => isAnswered(e.item, sub.answers[e.id])).length;
     progress.firstChild.style.width = (done / entries.length) * 100 + '%';
     const left = entries.length - done;
+    if (left === 0 && wasLeft > 0) celebrateAll();
+    else if (left === 0 && wasLeft === null) setTimeout(() => document.querySelector('.sticky-bar .btn.primary')?.classList.add('ready'));
+    else if (left > 0) document.querySelector('.sticky-bar .btn.primary')?.classList.remove('ready');
+    wasLeft = left;
     progressText.textContent = left ? `${done}/${entries.length} · к пропущенному ↓` : `Все ${entries.length} выполнены ✓`;
     progressText.disabled = !left;
     pager?.refresh();
@@ -605,6 +639,29 @@ function testHeader(test, extra = [], back = '#/book/' + bookOfLesson(test.code)
     h('div', { class: 'uh-extra' }, extra));
 }
 
+const wowOn = () => document.documentElement.dataset.ui === 'on';
+function celebratePage(tab, page) {
+  tab.classList.remove('just-done');
+  void tab.offsetWidth;
+  tab.classList.add('just-done');
+  if (!wowOn()) return;
+  const r = tab.getBoundingClientRect();
+  import('./wow.js').then((m) => m.confetti({ x: r.left + r.width / 2, y: r.top + r.height / 2, count: 70 }));
+  toast(`Задания ${page[0].num}–${page[page.length - 1].num} готовы! ✨`, 'ok');
+}
+// All 50 answered: confetti over the screen, quiet fireworks, the submit button shines.
+function celebrateAll() {
+  const btn = document.querySelector('.sticky-bar .btn.primary');
+  btn?.classList.add('ready');
+  if (!wowOn()) return;
+  import('./wow.js').then((m) => {
+    m.shower(180);
+    const r = btn?.getBoundingClientRect();
+    if (r) setTimeout(() => m.confetti({ x: r.left + r.width / 2, y: r.top, count: 90, up: true, power: 1.2 }), 500);
+  });
+  import('./fireworks.js').then((m) => m.fireworks({ sound: false, rockets: 5 })).catch(() => {});
+}
+
 // Splits the items into pages of 10 (each page ends with a text).
 function paged(test, entries, renderEntry, isDone) {
   const wrap = h('section', { class: 'lessons', style: { '--uc': test.unit.color } });
@@ -620,12 +677,17 @@ function paged(test, entries, renderEntry, isDone) {
     h('b', null, `${p[0].num}–${p[p.length - 1].num}`), h('small', null, '')));
   tabs.append(...tabBtns);
 
+  // A page that has just been filled in: confetti from its tab (not on first draw).
+  const wasComplete = tabBtns.map(() => null);
   const refresh = () => tabBtns.forEach((b, k) => {
     b.classList.toggle('active', k === active);
     if (isDone) {
       const n = pages[k].filter(isDone).length;
+      const full = n === pages[k].length;
       b.lastChild.textContent = `${n}/${pages[k].length}`;
-      b.classList.toggle('complete', n === pages[k].length);
+      b.classList.toggle('complete', full);
+      if (full && wasComplete[k] === false) celebratePage(b, pages[k]);
+      wasComplete[k] = full;
     }
   });
 

@@ -1024,6 +1024,135 @@ main.page.page-in { animation: page-in .28s ease both; }
 .bdone { font-size: .76rem; font-weight: 900; color: var(--ok); background: var(--ok-bg); padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
 .matrix tr.row-passed td:first-child a::after { content: ' ✓'; color: var(--ok); }
 
+/* ===================================================================
+   Parallax (js/parallax.js, Настройки → «Параллакс»)
+   =================================================================== */
+#parallax-scene { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+#parallax-scene > * { position: absolute; will-change: transform; }
+:root[data-hidden] #parallax-scene, :root[data-parallax="off"] #parallax-scene { display: none; }
+/* Far glows in the season's colours. */
+.px-orb { border-radius: 50%; opacity: .55; background: radial-gradient(circle, var(--glow1), transparent 68%); }
+.px-orb.o1 { background: radial-gradient(circle, var(--glow2), transparent 68%); }
+.px-orb.o2 { background: radial-gradient(circle, color-mix(in srgb, var(--accent) 30%, transparent), transparent 68%); opacity: .4; }
+/* Hills along the bottom (behind the season's ground strip). */
+.px-hills { left: -6vw; width: 112vw; bottom: -22vh; height: 46vh; }
+.px-hills path { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.px-hills.mid path { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+.pxs-winter .px-hills path, .pxs-newyear .px-hills path { fill: color-mix(in srgb, #cfe3ff 22%, transparent); }
+.pxs-winter .px-hills.mid path, .pxs-newyear .px-hills.mid path { fill: color-mix(in srgb, #eaf3ff 30%, transparent); }
+.pxs-spring .px-hills path { fill: color-mix(in srgb, #7ccf7a 18%, transparent); }
+.pxs-spring .px-hills.mid path { fill: color-mix(in srgb, #5fbf6a 24%, transparent); }
+.pxs-summer .px-hills path { fill: color-mix(in srgb, #4fb6ff 16%, transparent); }
+.pxs-summer .px-hills.mid path { fill: color-mix(in srgb, #2aa0f0 22%, transparent); }
+.pxs-autumn .px-hills path { fill: color-mix(in srgb, #e08a3c 16%, transparent); }
+.pxs-autumn .px-hills.mid path { fill: color-mix(in srgb, #c76a2a 22%, transparent); }
+.night .px-hills path { fill: color-mix(in srgb, #8fa6d8 10%, transparent); }
+.night .px-hills.mid path { fill: color-mix(in srgb, #8fa6d8 16%, transparent); }
+/* Floating shapes; the near ones are bigger and a little blurred. */
+.px-shape { top: 0; line-height: 1; color: var(--fx-color, var(--accent)); user-select: none; }
+.px-shape.ring { width: 1em; height: 1em; border-radius: 50%; border: .12em solid currentColor; opacity: .25; }
+.px-shape.bokeh { opacity: .13; filter: blur(4px); }
+/* Content above the scene. */
+#app { position: relative; z-index: 1; }
+
+/* Cards that tilt under the mouse, with a light that follows it and inner parts at other depths. */
+:root[data-parallax="on"] :is(.book-card[href], .unit-card, .bank-tile, .unit-header) { transition: transform .5s cubic-bezier(.2, .8, .3, 1), box-shadow .2s; }
+:root[data-parallax="on"] .px-tilt { transition: transform .08s linear, box-shadow .2s; box-shadow: var(--shadow-hover); z-index: 2; }
+.px-glare {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 3; opacity: 0; transition: opacity .3s;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .22), transparent 55%);
+  mix-blend-mode: soft-light;
+}
+.px-tilt > .px-glare { opacity: 1; }
+:root[data-time="night"] .px-glare { background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .12), transparent 55%); mix-blend-mode: normal; }
+:root[data-parallax="on"] :is(.uc-num, .uc-title, .bt-icon, .book-cover, .bi-open, .uh-num, .uh-main h1) { transition: transform .5s cubic-bezier(.2, .8, .3, 1); }
+:root[data-parallax="on"] .px-tilt :is(.uc-num, .bt-icon) { transform: translate(calc(var(--tx, 0) * 7px), calc(var(--ty, 0) * 7px)) scale(1.06); transition: transform .1s linear; }
+:root[data-parallax="on"] .px-tilt .uc-title { transform: translate(calc(var(--tx, 0) * 3px), calc(var(--ty, 0) * 3px)); transition: transform .1s linear; }
+:root[data-parallax="on"] a.book-card.px-tilt .book-cover { transform: translate(calc(var(--tx, 0) * 10px), calc(var(--ty, 0) * 8px)) rotate(calc(var(--tx, 0) * -4deg)); transition: transform .1s linear; }
+:root[data-parallax="on"] .px-tilt .bi-open { transform: translateX(calc(var(--tx, 0) * 5px)); transition: transform .1s linear; }
+
+/* Test header: the badge, title and circles move at their own speeds. */
+:root[data-parallax="on"] .unit-header::after { transform: translate3d(calc(var(--mx, 0) * -22px), calc(var(--hs, 0) * .3px + var(--my, 0) * -10px), 0); }
+:root[data-parallax="on"] .unit-header::before {
+  content: ''; position: absolute; left: -50px; bottom: -80px; width: 170px; height: 170px; border-radius: 50%; pointer-events: none;
+  border: 20px solid rgba(255, 255, 255, .1); transform: translate3d(calc(var(--mx, 0) * 16px), calc(var(--hs, 0) * -.2px + var(--my, 0) * 8px), 0);
+}
+:root[data-parallax="on"] .unit-header .uh-num { transform: translate3d(calc(var(--mx, 0) * 6px), calc(var(--hs, 0) * .12px), 0); }
+:root[data-parallax="on"] .unit-header .uh-main h1 { transform: translate3d(calc(var(--mx, 0) * 3px), calc(var(--hs, 0) * .06px), 0); }
+:root[data-parallax="on"] .unit-header.px-tilt :is(.uh-num, .uh-main h1) { transition: none; }
+/* Page title: moves slower than the page and fades out. */
+:root[data-parallax="on"] .hero > div { transform: translate3d(calc(var(--mx, 0) * 4px), calc(var(--hs, 0) * .28px), 0); opacity: calc(1 - var(--hs, 0) / 500); }
+
+/* Test items: number and tag float against the text; options lag one after another;
+   a soft light follows the mouse over the item. */
+:root[data-parallax="on"] .item .num { transform: translate3d(calc(var(--ix, 0) * 5px), calc(var(--ip, 0) * -12px + var(--iy, 0) * 4px + var(--iv, 0) * 10px), 0) rotate(calc(var(--ip, 0) * -8deg)) scaleY(calc(1 + var(--iv, 0) * .12)); transition: transform .2s ease-out; }
+:root[data-parallax="on"] .item .tag { transform: translate3d(calc(var(--ix, 0) * 3px), calc(var(--ip, 0) * -6px), 0); transition: transform .2s ease-out; }
+:root[data-parallax="on"] .item .opt-wrap { transform: translate3d(0, calc(var(--ip, 0) * var(--lag, 0px)), 0); transition: transform .25s ease-out; }
+:root[data-parallax="on"] .item .opt-wrap:nth-child(1) { --lag: 2px; } :root[data-parallax="on"] .item .opt-wrap:nth-child(2) { --lag: 5px; }
+:root[data-parallax="on"] .item .opt-wrap:nth-child(3) { --lag: 8px; } :root[data-parallax="on"] .item .opt-wrap:nth-child(n+4) { --lag: 11px; }
+:root[data-parallax="on"] .item.px-hot {
+  background: radial-gradient(520px circle at var(--gx, 50%) var(--gy, 50%), color-mix(in srgb, var(--sc) 8%, transparent), transparent 70%);
+}
+
+/* Touch: a pressed card tilts harder and springs back; light under the finger on items. */
+:root[data-parallax="on"] .px-touch { transition: transform .12s ease-out, box-shadow .2s; }
+:root[data-parallax="on"] .item.px-hot { transition: background .3s; }
+/* Phones: stronger floating numbers (no mouse to play with), the light stays on a tapped item. */
+@media (pointer: coarse) {
+  :root[data-parallax="on"] .item .num { transform: translate3d(0, calc(var(--ip, 0) * -18px + var(--iv, 0) * 14px), 0) rotate(calc(var(--ip, 0) * -12deg)) scaleY(calc(1 + var(--iv, 0) * .15)); }
+  :root[data-parallax="on"] .item .tag { transform: translate3d(calc(var(--ip, 0) * 6px), calc(var(--ip, 0) * -9px), 0); }
+  :root[data-parallax="on"] .item .opt-wrap:nth-child(1) { --lag: 3px; } :root[data-parallax="on"] .item .opt-wrap:nth-child(2) { --lag: 7px; }
+  :root[data-parallax="on"] .item .opt-wrap:nth-child(3) { --lag: 11px; } :root[data-parallax="on"] .item .opt-wrap:nth-child(n+4) { --lag: 15px; }
+  .px-hills { bottom: -26vh; height: 42vh; }
+}
+/* Lite parallax: no blur, smaller moves. */
+:root[data-pxmode="lite"] .px-shape.bokeh { display: none; }
+:root[data-pxmode="lite"] .item .opt-wrap { --lag: 0px !important; }
+:root[data-pxmode="lite"] .px-glare { display: none; }
+
+/* ===================================================================
+   Wow: page transitions (View Transitions), confetti, the shining submit button
+   =================================================================== */
+/* Things that stay put while the page changes. */
+.topbar { view-transition-name: topbar; }
+#season-fx { view-transition-name: season-fx; }
+#parallax-scene { view-transition-name: parallax-scene; }
+.topnav.tabbar { view-transition-name: tabbar; }
+.sticky-bar { view-transition-name: sticky-bar; }
+/* The old page sinks back into the screen, the new one comes forward. */
+::view-transition-old(root) { animation: vt-out .32s cubic-bezier(.4, 0, .2, 1) both; }
+::view-transition-new(root) { animation: vt-in .5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes vt-out { to { opacity: 0; transform: perspective(1400px) translateZ(-160px) rotateX(7deg); filter: blur(5px); } }
+@keyframes vt-in { from { opacity: 0; transform: perspective(1400px) translateZ(90px) translateY(30px); filter: blur(5px); } }
+@media (pointer: coarse) {
+  @keyframes vt-out { to { opacity: 0; transform: scale(.94) translateY(-10px); } }
+  @keyframes vt-in { from { opacity: 0; transform: scale(1.04) translateY(24px); } }
+}
+/* A tapped lesson / book / work grows into the new page's header. */
+:root[data-vt="hero"] main.page :is(.unit-header, .hero):first-of-type { view-transition-name: hero; }
+::view-transition-group(hero) { animation-duration: .6s; animation-timing-function: cubic-bezier(.2, .9, .2, 1); z-index: 5; }
+::view-transition-old(hero), ::view-transition-new(hero) { height: 100%; object-fit: cover; overflow: clip; }
+::view-transition-old(hero) { animation: vt-hero-out .3s ease both; }
+::view-transition-new(hero) { animation: vt-hero-in .45s ease .1s both; }
+@keyframes vt-hero-out { to { opacity: 0; } }
+@keyframes vt-hero-in { from { opacity: 0; } }
+:root[data-pxmode="lite"]::view-transition-old(root), :root[data-pxmode="lite"]::view-transition-new(root) { filter: none; }
+
+/* Confetti canvas over everything, never catches clicks. */
+#confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 400; pointer-events: none; }
+/* A page tab that has just been filled in pops and shines. */
+.ptab.just-done { animation: tab-done .8s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes tab-done { 30% { transform: scale(1.12) rotate(-2deg); box-shadow: 0 0 0 6px color-mix(in srgb, var(--ok) 30%, transparent); } 100% { transform: none; } }
+/* All answered: the submit button shimmers and breathes. */
+.sticky-bar .btn.primary.ready {
+  background: linear-gradient(110deg, var(--accent) 0%, #a66cff 30%, #ff5d8f 50%, #ffd23f 65%, var(--accent) 100%);
+  background-size: 260% 100%; animation: ready-shine 2.6s linear infinite, ready-breathe 1.6s ease-in-out infinite; color: #fff;
+}
+@keyframes ready-shine { to { background-position: -260% 0; } }
+@keyframes ready-breathe { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent), 0 10px 30px color-mix(in srgb, #ff5d8f 35%, transparent); transform: translateY(-1px) scale(1.03); } }
+:root[data-ui="off"] .sticky-bar .btn.primary.ready { animation: none; }
+:root[data-ui="off"] .ptab.just-done { animation: none; }
+
 /* ---------- confirm popup (ask() in ui.js) ---------- */
 .ask {
   border: 0; padding: 26px 24px 20px; width: min(420px, calc(100% - 32px)); border-radius: 26px; text-align: center;
@@ -1588,3 +1717,8 @@ select.inp.just { animation: select-flash .6s ease; }
 .anim-row .seg { flex: none; }
 .anim-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .theme-panel .anim-row { padding: 8px 10px; }
+
+/* Parallax row: three levels under the text, so the hint never gets squeezed. */
+.anim-row.px-row { flex-direction: column; align-items: stretch; }
+.px-row .theme-seg { display: flex; width: 100%; flex-wrap: nowrap; }
+.px-row .theme-seg .seg-btn { flex: 1; justify-content: center; }

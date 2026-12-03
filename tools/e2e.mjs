@@ -318,6 +318,7 @@ try {
   check(await evaluate(`return $$('.topbar .nav-link').map(a => a.textContent).join(',')`) === 'Кабинет,Настройки', 'teacher nav: Кабинет, Настройки');
   check(await evaluate(`return location.hash === '#/cabinet' && !!$('.journal')`), 'teacher starts in the cabinet');
   check(await evaluate(`return !!$('#page-progress') && !!$('#page-busy') && !$('#page-busy').classList.contains('show') && $('#page-progress').className === 'done'`), 'page loader ran and finished');
+  check(await evaluate(`return document.documentElement.dataset.parallax === 'on' && $$('#parallax-scene > *').length > 10`), 'parallax scene is on by default');
   await go('#/book/ef4-elementary');
   check(await evaluate(`return location.hash === '#/cabinet' && !$('.book-card')`), 'teacher has no books pages');
   await go('#/words');
@@ -516,7 +517,22 @@ try {
   check(await evaluate(`const d = document.documentElement.dataset; return d.fx === 'off' && d.deco === 'off' && d.ui === 'off' && d.blur === 'off' && !document.getElementById('season-fx')`), 'weak device: all effects off');
   await evaluate(`btnByText('Включить всё').click();`);
   await sleep(250);
-  check(await evaluate(`const d = document.documentElement.dataset; return d.fx === 'on' && d.deco === 'on' && d.ui === 'on' && d.blur === 'on'`), 'all effects back on');
+  check(await evaluate(`const d = document.documentElement.dataset; return d.fx === 'on' && d.deco === 'on' && d.ui === 'on' && d.blur === 'on' && d.pxmode === 'full'`), 'all effects back on');
+  // Parallax levels: Лёгкий (fewer layers) and the light mode button.
+  await evaluate(`[...$('.px-row .theme-seg').children].find(b => b.textContent === 'Лёгкий').click();`);
+  await sleep(300);
+  check(await evaluate(`return document.documentElement.dataset.pxmode === 'lite' && !$('#parallax-scene .bokeh') && $$('#parallax-scene .px-shape').length <= 12`), 'parallax lite: fewer layers, no blur');
+  await evaluate(`btnByText('Облегчённый режим').click();`);
+  await sleep(300);
+  check(await evaluate(`const d = document.documentElement.dataset; return d.pxmode === 'lite' && d.deco === 'off' && d.blur === 'off' && d.fx === 'on'`), 'light mode for weak devices');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await sleep(300);
+  await evaluate(`document.documentElement.style.scrollBehavior = 'auto'; $('.px-row').scrollIntoView({ block: 'center' });`);
+  await sleep(300);
+  await shot('09m-settings-effects', 390, 844, true);
+  await resetView();
+  await evaluate(`btnByText('Включить всё').click();`);
+  await sleep(250);
   for (const season of ['winter', 'spring', 'summer', 'autumn', 'newyear']) {
     for (const time of ['day', 'night']) {
       await evaluate(`

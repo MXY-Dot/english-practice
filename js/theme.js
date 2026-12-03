@@ -7,8 +7,15 @@ const KEY = 'efp_theme';
 // fx = falling snow / petals / leaves; deco = card decorations, icicles, the tree;
 // ui = task animations (tick, choice, typing, items appearing); blur = glass blur.
 // Each can be turned off on a slow device (Настройки → Оформление).
-const DEFAULTS = { season: 'auto', time: 'auto', fx: true, deco: true, ui: true, blur: true };
-const ANIM_KEYS = ['fx', 'deco', 'ui', 'blur'];
+// parallax = 'off' | 'lite' | 'full' (old saved true/false mean full/off); gyro = phone tilt moves it.
+// A device with few cores or little memory starts with the lite parallax.
+const weakDevice = () => typeof navigator !== 'undefined' && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3);
+const DEFAULTS = { season: 'auto', time: 'auto', fx: true, deco: true, ui: true, parallax: weakDevice() ? 'lite' : 'full', gyro: true, blur: true };
+const ANIM_KEYS = ['fx', 'deco', 'ui', 'parallax', 'gyro', 'blur'];
+const pxMode = (v) => (v === true ? 'full' : v === false || !v ? 'off' : v);
+const touchDevice = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+// iPhone/iPad ask for permission before giving the tilt sensor (only after a tap).
+const gyroNeedsPermission = () => typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
 
 export const SEASONS = {
   winter: { label: 'Зима', icon: '❄️', particles: ['❄', '❅', '❆', '•'] },
@@ -50,6 +57,8 @@ function resolved(s = loadSettings()) {
     fx: s.fx && !reducedMotion(),
     deco: s.deco && !reducedMotion(),
     ui: s.ui && !reducedMotion(),
+    parallax: reducedMotion() ? 'off' : pxMode(s.parallax),
+    gyro: s.gyro && !reducedMotion(),
     blur: s.blur,
   };
 }
@@ -66,10 +75,25 @@ export function applyTheme() {
   root.dataset.deco = r.deco ? 'on' : 'off';
   root.dataset.ui = r.ui ? 'on' : 'off';
   root.dataset.blur = r.blur ? 'on' : 'off';
+  root.dataset.parallax = r.parallax === 'off' ? 'off' : 'on';
+  root.dataset.pxmode = r.parallax;
+  drawParallax(r);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#ffffff';
   const key = `${r.season}|${r.night}|${r.fx}|${r.deco}`;
   if (key !== fxKey) { fxKey = key; drawParticles(r); drawTree(r); }
+}
+
+// Parallax (js/parallax.js) is loaded only when it is on; the scene is rebuilt when the season changes.
+let pxMod = null;
+let pxKey = '';
+function drawParallax(r) {
+  const on = r.parallax !== 'off';
+  const key = on ? [r.season, r.night, r.parallax, r.gyro].join('|') : 'off';
+  if (key === pxKey) return;
+  pxKey = key;
+  if (on) (pxMod ||= import('./parallax.js')).then((m) => { if (pxKey === key) m.enableParallax(r); }).catch(() => {});
+  else pxMod?.then((m) => m.disableParallax());
 }
 
 // New Year: a small tree in the bottom-right corner. Tap it: it shakes and the lights change.
@@ -208,9 +232,23 @@ function themeControls(redraw) {
       ['blur', 'Размытие фона', 'Эффект стекла у панелей'],
     ].map(([k, label, hint]) => h('div', { class: 'anim-row' },
       h('div', { class: 'anim-txt' }, h('b', null, label), h('small', null, hint)),
-      seg([[true, 'Вкл'], [false, 'Выкл']], s[k], (v) => set({ [k]: v }))))),
+      seg([[true, 'Вкл'], [false, 'Выкл']], s[k], (v) => set({ [k]: v })))),
+      // Parallax has three levels, so a weak phone can keep a light version.
+      h('div', { class: 'anim-row px-row' },
+        h('div', { class: 'anim-txt' }, h('b', null, 'Параллакс'),
+          h('small', null, { off: 'Выключен', lite: 'Лёгкий: меньше слоёв, без размытия — для слабых устройств', full: 'Максимум: все слои, размытие, живой фон' }[pxMode(s.parallax)])),
+        seg([['off', 'Выкл'], ['lite', 'Лёгкий'], ['full', 'Максимум']], pxMode(s.parallax), (v) => set({ parallax: v }))),
+      touchDevice() && pxMode(s.parallax) !== 'off' ? h('div', { class: 'anim-row' },
+        h('div', { class: 'anim-txt' }, h('b', null, 'Наклон телефона'), h('small', null, 'Фон двигается, когда наклоняете телефон')),
+        seg([[true, 'Вкл'], [false, 'Выкл']], s.gyro, async (v) => {
+          if (v && gyroNeedsPermission()) {
+            try { if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return set({ gyro: false }); } catch { return set({ gyro: false }); }
+          }
+          set({ gyro: v });
+        })) : null),
     h('div', { class: 'anim-actions' },
-      h('button', { type: 'button', class: 'btn soft small', onclick: () => set(Object.fromEntries(ANIM_KEYS.map((k) => [k, false]))) }, 'Слабое устройство — выключить всё'),
+      h('button', { type: 'button', class: 'btn soft small', onclick: () => set({ ...Object.fromEntries(ANIM_KEYS.map((k) => [k, false])), parallax: 'off' }) }, 'Слабое устройство — выключить всё'),
+      h('button', { type: 'button', class: 'btn soft small', onclick: () => set({ fx: true, deco: false, ui: true, parallax: 'lite', gyro: false, blur: false }) }, 'Облегчённый режим'),
       h('button', { type: 'button', class: 'btn ghost small', onclick: () => set(Object.fromEntries(ANIM_KEYS.map((k) => [k, true]))) }, 'Включить всё')),
     reducedMotion() ? h('div', { class: 'tp-hint' }, 'В системе включено «Уменьшить движение», поэтому анимация выключена.') : null,
   ].filter(Boolean);
