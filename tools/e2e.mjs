@@ -117,7 +117,9 @@ try {
   // The Supabase client loads from a CDN, so the first render takes 1–3 s: wait for it.
   for (let i = 0; i < 100 && !(await evaluate(`return !!document.querySelector('.login-card')`)); i++) await sleep(100);
   check(await evaluate(`return !!document.querySelector('.login-card') && [...document.querySelectorAll('.seg-btn')].some(b => b.textContent.includes('Регистрация'))`), 'live site connects to Supabase (login page with registration)');
-  // Everything below runs in demo mode.
+  // Everything below runs in demo mode. The device check is pinned to "high" (headless Chrome
+  // draws in software and would pick fewer effects); the auto mode itself is checked in Themes.
+  await evaluate(`localStorage.setItem('efp_perf', JSON.stringify({ tier: 'high', hw: 'high', fps: 60, v: 1 }))`);
   await send('Page.navigate', { url: BASE + '?demo' });
   await sleep(1500);
   await evaluate(HELPERS);
@@ -518,6 +520,15 @@ try {
   await evaluate(`btnByText('Включить всё').click();`);
   await sleep(250);
   check(await evaluate(`const d = document.documentElement.dataset; return d.fx === 'on' && d.deco === 'on' && d.ui === 'on' && d.blur === 'on' && d.pxmode === 'full'`), 'all effects back on');
+  // Device check: "auto" follows the recommended level; a weak device gets fewer effects.
+  await evaluate(`$('.perf-row .seg-btn').click();`);
+  await sleep(300);
+  check(await evaluate(`return !!$('.perf-row.on') && $('.perf-row').textContent.includes('мощное')`), 'device check: auto, recommended effects for a strong device');
+  await evaluate(`localStorage.setItem('efp_perf', JSON.stringify({ tier: 'low', hw: 'low', fps: 30, v: 1 })); $('.perf-row .seg-btn').click();`);
+  await sleep(300);
+  check(await evaluate(`const d = document.documentElement.dataset; return d.pxmode === 'off' && d.fx === 'off' && d.blur === 'off' && d.ui === 'on' && $('.perf-row').textContent.includes('слабое')`), 'device check: weak device gets light settings');
+  await evaluate(`localStorage.setItem('efp_perf', JSON.stringify({ tier: 'high', hw: 'high', fps: 60, v: 1 })); $('.perf-row .seg-btn').click();`);
+  await sleep(300);
   // Parallax levels: Лёгкий (fewer layers) and the light mode button.
   await evaluate(`[...$('.px-row .theme-seg').children].find(b => b.textContent === 'Лёгкий').click();`);
   await sleep(300);

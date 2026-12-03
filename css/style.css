@@ -1777,3 +1777,9 @@ body { min-height: 100vh; min-height: 100dvh; }
 :root[data-ui="off"] .q-reveal { transform: none; animation: none !important; }
 :root[data-ui="off"] .q-text { animation: none !important; fill-opacity: 1; stroke-dashoffset: 0; stroke-opacity: .35; }
 @media (max-width: 640px) { .sf-quote { width: 100%; margin: 16px auto 40px; } }
+
+/* ---------- device check row (js/perf.js, theme.js) ---------- */
+.anim-row.perf-row { flex-direction: column; align-items: stretch; background: color-mix(in srgb, var(--accent) 8%, var(--soft)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 25%, transparent); margin-bottom: 8px; }
+.perf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.perf-actions .theme-seg { flex: 1 1 260px; display: flex; }
+.perf-actions .theme-seg .seg-btn { flex: 1; justify-content: center; }

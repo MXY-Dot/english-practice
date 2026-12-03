@@ -1,16 +1,16 @@
 // Seasonal themes (winter / spring / summer / autumn) and day / night mode.
 // "auto" picks the season from the current month and day/night from the clock.
 // Settings are a per-device preference, so they live in localStorage.
-import { h } from './ui.js';
+import { h, toast } from './ui.js';
+import { PRESETS, TIER_LABEL, currentTier, deviceInfo, loadPerf, runCheck, checkOnFirstVisit, watchJank } from './perf.js';
 
 const KEY = 'efp_theme';
 // fx = falling snow / petals / leaves; deco = card decorations, icicles, the tree;
 // ui = task animations (tick, choice, typing, items appearing); blur = glass blur.
 // Each can be turned off on a slow device (Настройки → Оформление).
 // parallax = 'off' | 'lite' | 'full' (old saved true/false mean full/off); gyro = phone tilt moves it.
-// A device with few cores or little memory starts with the lite parallax.
-const weakDevice = () => typeof navigator !== 'undefined' && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3);
-const DEFAULTS = { season: 'auto', time: 'auto', fx: true, deco: true, ui: true, parallax: weakDevice() ? 'lite' : 'full', gyro: true, blur: true };
+// auto = effects follow the device check (js/perf.js); any manual change turns it off.
+const DEFAULTS = { season: 'auto', time: 'auto', auto: true, fx: true, deco: true, ui: true, parallax: 'full', gyro: true, blur: true };
 const ANIM_KEYS = ['fx', 'deco', 'ui', 'parallax', 'gyro', 'blur'];
 const pxMode = (v) => (v === true ? 'full' : v === false || !v ? 'off' : v);
 const touchDevice = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -28,8 +28,14 @@ export const SEASONS = {
 const GARLAND_BULBS = 28;
 
 export function loadSettings() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...DEFAULTS }; }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  // Saved before "auto" existed: if the user had turned something off, keep their choice.
+  if (saved && !('auto' in saved)) saved.auto = ['fx', 'deco', 'ui', 'blur'].every((k) => saved[k] !== false) && pxMode(saved.parallax ?? 'full') === 'full';
+  return { ...DEFAULTS, ...saved };
 }
+// In "auto" the effects come from the device check; the season and time stay the user's.
+const effective = (s) => (s.auto ? { ...s, ...PRESETS[currentTier()] } : s);
 
 function saveSettings(s) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
@@ -50,7 +56,8 @@ export const isNightNow = (date = new Date()) => date.getHours() < 7 || date.get
 
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function resolved(s = loadSettings()) {
+function resolved(saved = loadSettings()) {
+  const s = effective(saved);
   return {
     season: s.season === 'auto' ? seasonFor() : s.season,
     night: s.time === 'auto' ? isNightNow() : s.time === 'night',
@@ -177,6 +184,13 @@ if (typeof document !== 'undefined') {
 // Re-check "auto" every 5 minutes so evening switches to night without a reload.
 export function startThemeClock() {
   applyTheme();
+  // First visit: test the device and apply the recommended effects; later, step down on jank.
+  checkOnFirstVisit(() => { if (loadSettings().auto) applyTheme(); });
+  watchJank((p) => {
+    if (!loadSettings().auto) return;
+    applyTheme();
+    toast('Эффекты упрощены, чтобы сайт не тормозил (' + TIER_LABEL[p.tier] + ' устройство). Изменить — в Настройках.');
+  });
   setInterval(applyTheme, 5 * 60 * 1000);
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applyTheme);
 }
@@ -207,13 +221,20 @@ export function themeButton() {
 
 // Season / time of day / animation controls. `redraw` is called after a change.
 function themeControls(redraw) {
-  const s = loadSettings();
-  const r = resolved(s);
+  const saved = loadSettings();
+  const s = effective(saved); // what is on now (in auto: the recommended values)
+  const r = resolved(saved);
   const set = (patch) => {
     saveSettings({ ...loadSettings(), ...patch });
     applyTheme();
     redraw();
   };
+  // Changing any effect by hand means "manual": keep the current values, then apply the change.
+  const setAnim = (patch) => set({ ...Object.fromEntries(ANIM_KEYS.map((k) => [k, s[k]])), ...patch, auto: false });
+  const perf = loadPerf();
+  const dev = deviceInfo();
+  const tier = currentTier();
+  const specs = [dev.cores ? dev.cores + ' ядер' : null, dev.mem ? '≥' + dev.mem + ' ГБ памяти' : null, perf?.fps ? '~' + perf.fps + ' кадров/с' : null].filter(Boolean).join(' · ');
   const seg = (options, value, onPick) => h('div', { class: 'seg theme-seg' }, options.map(([v, label]) =>
     h('button', { type: 'button', class: 'seg-btn' + (value === v ? ' active' : ''), onclick: () => onPick(v) }, label)));
   // replaceChildren() would print a null as the text "null", so drop empty entries.
@@ -225,6 +246,22 @@ function themeControls(redraw) {
     seg([['auto', 'Авто'], ['day', '☀️ День'], ['night', '🌙 Ночь']], s.time, (v) => set({ time: v })),
     s.time === 'auto' ? h('div', { class: 'tp-hint' }, 'Ночная тема с 19:00 до 7:00. Сейчас: ', r.night ? 'ночь' : 'день') : null,
     h('div', { class: 'tp-label' }, 'Анимация и эффекты'),
+    // Device check: recommended effects for this device, picked automatically.
+    h('div', { class: 'anim-row perf-row' + (saved.auto ? ' on' : '') },
+      h('div', { class: 'anim-txt' }, h('b', null, 'Подбор под устройство'),
+        h('small', null, saved.auto
+          ? `Авто: устройство ${TIER_LABEL[tier]}${specs ? ' (' + specs + ')' : ''} — включены рекомендуемые эффекты.`
+          : 'Вручную: эффекты выбраны вами. Нажмите «Авто», чтобы вернуть рекомендуемые.')),
+      h('div', { class: 'perf-actions' },
+        seg([[true, 'Авто (рекомендуется)'], [false, 'Вручную']], saved.auto, (v) => set(v ? { auto: true } : { ...Object.fromEntries(ANIM_KEYS.map((k) => [k, s[k]])), auto: false })),
+        h('button', { type: 'button', class: 'btn ghost small perf-recheck', onclick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          b.textContent = 'Проверяю…';
+          const p = await runCheck();
+          set({ auto: true });
+          toast('Устройство: ' + TIER_LABEL[p.tier] + (p.fps ? ', ~' + p.fps + ' кадров/с' : '') + '. Рекомендуемые эффекты включены.', 'ok');
+        } }, 'Проверить устройство заново'))),
     h('div', { class: 'anim-list' }, [
       ['fx', 'Фон', 'Снег, лепестки, листья'],
       ['deco', 'Украшения', 'Снег на карточках, иней, ёлка'],
@@ -232,24 +269,24 @@ function themeControls(redraw) {
       ['blur', 'Размытие фона', 'Эффект стекла у панелей'],
     ].map(([k, label, hint]) => h('div', { class: 'anim-row' },
       h('div', { class: 'anim-txt' }, h('b', null, label), h('small', null, hint)),
-      seg([[true, 'Вкл'], [false, 'Выкл']], s[k], (v) => set({ [k]: v })))),
+      seg([[true, 'Вкл'], [false, 'Выкл']], s[k], (v) => setAnim({ [k]: v })))),
       // Parallax has three levels, so a weak phone can keep a light version.
       h('div', { class: 'anim-row px-row' },
         h('div', { class: 'anim-txt' }, h('b', null, 'Параллакс'),
           h('small', null, { off: 'Выключен', lite: 'Лёгкий: меньше слоёв, без размытия — для слабых устройств', full: 'Максимум: все слои, размытие, живой фон' }[pxMode(s.parallax)])),
-        seg([['off', 'Выкл'], ['lite', 'Лёгкий'], ['full', 'Максимум']], pxMode(s.parallax), (v) => set({ parallax: v }))),
+        seg([['off', 'Выкл'], ['lite', 'Лёгкий'], ['full', 'Максимум']], pxMode(s.parallax), (v) => setAnim({ parallax: v }))),
       touchDevice() && pxMode(s.parallax) !== 'off' ? h('div', { class: 'anim-row' },
         h('div', { class: 'anim-txt' }, h('b', null, 'Наклон телефона'), h('small', null, 'Фон двигается, когда наклоняете телефон')),
         seg([[true, 'Вкл'], [false, 'Выкл']], s.gyro, async (v) => {
           if (v && gyroNeedsPermission()) {
-            try { if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return set({ gyro: false }); } catch { return set({ gyro: false }); }
+            try { if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return setAnim({ gyro: false }); } catch { return setAnim({ gyro: false }); }
           }
-          set({ gyro: v });
+          setAnim({ gyro: v });
         })) : null),
     h('div', { class: 'anim-actions' },
-      h('button', { type: 'button', class: 'btn soft small', onclick: () => set({ ...Object.fromEntries(ANIM_KEYS.map((k) => [k, false])), parallax: 'off' }) }, 'Слабое устройство — выключить всё'),
-      h('button', { type: 'button', class: 'btn soft small', onclick: () => set({ fx: true, deco: false, ui: true, parallax: 'lite', gyro: false, blur: false }) }, 'Облегчённый режим'),
-      h('button', { type: 'button', class: 'btn ghost small', onclick: () => set(Object.fromEntries(ANIM_KEYS.map((k) => [k, true]))) }, 'Включить всё')),
+      h('button', { type: 'button', class: 'btn soft small', onclick: () => setAnim({ ...Object.fromEntries(ANIM_KEYS.map((k) => [k, false])), parallax: 'off' }) }, 'Слабое устройство — выключить всё'),
+      h('button', { type: 'button', class: 'btn soft small', onclick: () => setAnim({ fx: true, deco: false, ui: true, parallax: 'lite', gyro: false, blur: false }) }, 'Облегчённый режим'),
+      h('button', { type: 'button', class: 'btn ghost small', onclick: () => setAnim({ ...Object.fromEntries(ANIM_KEYS.map((k) => [k, true])), parallax: 'full' }) }, 'Включить всё')),
     reducedMotion() ? h('div', { class: 'tp-hint' }, 'В системе включено «Уменьшить движение», поэтому анимация выключена.') : null,
   ].filter(Boolean);
 }
